@@ -472,6 +472,33 @@ class TestAuditFixes(Base):
                 for s, ln in runs:
                     self.assertFalse(s < a < s + ln or s < b < s + ln, (n, runs, parts))
 
+    def test_usb_in_thru_echo_setting(self):
+        self.assertIn("USB IN THRU on the GT is OFF: fine", self.ok("gt_status"))
+        self.gt.put(spec.SYSTEM_USB_IN_THRU, [1])                      # MIDI OUT: nothing comes back over USB
+        self.assertIn("MIDI OUT: fine", self.ok("gt_status"))
+        self.ok("gt_set_parameter", block="comp", parameter="LEVEL", value=33)
+        for v, label in ((2, "USB OUT"), (3, "USB/MIDI")):
+            self.gt.put(spec.SYSTEM_USB_IN_THRU, [v])
+            self.gt.writes = []
+            calls = {"gt_select_patch": dict(patch="U002"), "gt_set_parameter": dict(block="comp", parameter="LEVEL", value=5),
+                     "gt_set_effect": dict(block="comp", on=True), "gt_set_chain": dict(order=["x"]),
+                     "gt_set_assign": dict(assign=1, settings={"SW": "ON"}), "gt_save_patch": dict(slot="U005"),
+                     "gt_restore_patch": dict(backup="20260101-000000")}
+            self.assertEqual(set(calls), tools_mod.WRITE_TOOLS)
+            for name, args in calls.items():
+                s = self.bad(name, **args)
+                self.assertIn("USB IN THRU setting is " + label, s); self.assertIn("set USB IN THRU to OFF", s)
+            self.assertEqual(self.gt.writes, [])
+            # reading still works even with every message echoed back
+            self.assertIn("changes are refused", self.ok("gt_status"))
+            self.assertIn("changes are refused", self.ok("gt_hardware_check"))
+            self.ok("gt_read_current_patch"); self.ok("gt_read_current_patch", block="fx1")
+            self.assertEqual(len(self.ok("gt_list_patches", start=1, end=5).splitlines()), 5)
+        self.gt.put(spec.SYSTEM_USB_IN_THRU, [0])
+        self.ok("gt_set_parameter", block="comp", parameter="LEVEL", value=34)
+        self.gt.put(spec.SYSTEM_USB_IN_THRU, [0x7F])                   # garbage value is treated as OFF, not a crash
+        self.ok("gt_status")
+
     def test_presets_by_plain_number(self):
         s = self.ok("gt_list_patches", bank="preset", start=1, end="3").splitlines()
         self.assertEqual([l.split()[0] for l in s], ["P001", "P002", "P003"])

@@ -156,3 +156,11 @@ Still open after v3 (cannot be closed without the hardware, or out of scope):
 - before-save / before-restore files are never deleted automatically, so the backups folder grows.
 - Stompbox links and LED colours are saved and backed up but not editable. System settings are not backed up.
 - Python 3.8-3.10 not run.
+
+---
+
+# v4 log (2026-12-20)
+
+The address map and identity reply were re-checked against the PDF itself (v2 had only rebuilt the parameter tables from it). Result: identity reply layout, model byte (GT-1000CORE = 02H), patch number address, playing-patch areas (10 00 / 10 01 / 10 02) and user-patch areas (20 00 .. 25 6D) all match. The patch-name-list and editor-mode addresses are NOT in BOSS's document; they rest on pygt1000's captured traffic only.
+
+Found while reading the document's first page: when the GT's USB IN THRU setting is USB OUT or USB/MIDI, the GT sends back over USB everything it receives. The program's own write message would return and could be taken for the GT's read-back answer, making a failed write look checked. Fix: every changing tool reads that setting first and refuses unless it is OFF or MIDI OUT; gt_status and gt_hardware_check report it. The simulated GT now echoes when the setting is on; a test covers all seven changing tools and confirms reading still works with echo.

@@ -29,6 +29,12 @@ def off(b, c):
 
 
 SYSTEM_PATCH_NUMBER = A(0x00, 0x00, 0x00, 0x00)   # 4 nibbles, 0-499
+# MENU > MIDI > MIDI SETTING > USB IN THRU (BOSS [SystemMidi] offset 00 05):
+# 0 OFF, 1 MIDI OUT, 2 USB OUT, 3 USB/MIDI. With 2 or 3 the GT sends back over
+# USB everything it receives over USB, so our own write messages return to us
+# and could be mistaken for the GT's answer.
+SYSTEM_USB_IN_THRU = A(0x00, 0x00, 0x30, 0x05)
+USB_THRU_LABELS = ["OFF", "MIDI OUT", "USB OUT", "USB/MIDI"]
 
 # The patch being played (temporary patch) is split over three areas.
 TEMP_BASE = {1: A(0x10, 0x00, 0x00, 0x00), 2: A(0x10, 0x01, 0x00, 0x00), 3: A(0x10, 0x02, 0x00, 0x00)}

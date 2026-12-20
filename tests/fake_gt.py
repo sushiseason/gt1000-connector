@@ -55,6 +55,13 @@ class FakeGT(object):
         if not self.online:
             return []
         msg = bytes(msg)
+        if self.mem.get(spec.SYSTEM_USB_IN_THRU, 0) in (2, 3) and not getattr(self, "_echoing", False):
+            # USB IN THRU = USB OUT: the GT sends back whatever it receives, then acts on it
+            self._echoing = True
+            try:
+                return [msg] + self.handle(msg)
+            finally:
+                self._echoing = False
         if msg == sysex.IDENTITY_REQUEST:
             if not self.answer_identity:
                 return []

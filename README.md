@@ -103,6 +103,9 @@ saved by this program until `gt_hardware_check` on a real unit shows where they 
 - **"It didn't answer"**: turn the GT off and on, wait for it to finish starting, ask again.
 - **Claude doesn't list the tools**: quit Claude Desktop with Command-Q (closing the window
   isn't enough) and reopen it.
+- **"USB IN THRU setting is USB OUT"**: on the GT press MENU > MIDI > MIDI SETTING and set
+  USB IN THRU to OFF. With it on, the GT sends back everything it receives over USB, and the
+  program can't tell its own messages from the GT's answers, so it refuses to make changes.
 - **"BOSS TONE STUDIO is open"**: close it, then ask again.
 - **"Another copy is using the GT"**: wait a few seconds and ask again.
 - **Only one computer at a time**: the GT has one USB port. While it's plugged into this Mac,

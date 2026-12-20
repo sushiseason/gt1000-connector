@@ -139,6 +139,9 @@ STUDIO_REFUSAL = ("BOSS TONE STUDIO is open. Close it first, then ask again. Two
                   "GT at the same time can mix up each other's messages. Nothing was changed.")
 STUDIO_NOTE = ("\n\nNote: BOSS TONE STUDIO is open. Reading still works, but close it before making "
                "any changes.")
+THRU_REFUSAL = ("The GT's USB IN THRU setting is %s. With that setting the GT sends back over USB "
+                "everything it receives, so a change can't be checked reliably. On the GT go to MENU > "
+                "MIDI > MIDI SETTING, set USB IN THRU to OFF, then ask again. Nothing was changed.")
 BUSY = ("Another copy of the GT-1000 Connector is using the GT right now. Wait a few seconds and "
         "ask again.")
 
@@ -194,6 +197,10 @@ class Tools(object):
             if studio and name in WRITE_TOOLS:
                 return STUDIO_REFUSAL, True
             self.d.connect()
+            if name in WRITE_TOOLS:
+                thru = self._usb_thru()
+                if thru in (2, 3):
+                    return THRU_REFUSAL % spec.USB_THRU_LABELS[thru], True
             text = getattr(self, "_" + name)(args)
             return text + (STUDIO_NOTE if studio else ""), False
         except (ToolError, ValueError) as e:
@@ -215,6 +222,17 @@ class Tools(object):
                     "file (data/logs). Nothing was saved."), True
 
     # -------------------------------------------------------------- helpers
+    def _usb_thru(self):
+        v = self.d.read(spec.SYSTEM_USB_IN_THRU, 1)[0]
+        return v if v < len(spec.USB_THRU_LABELS) else 0
+
+    def _thru_line(self):
+        thru = self._usb_thru()
+        if thru in (2, 3):
+            return ("USB IN THRU on the GT is %s: changes are refused until it is set to OFF "
+                    "(MENU > MIDI > MIDI SETTING)." % spec.USB_THRU_LABELS[thru])
+        return "USB IN THRU on the GT is %s: fine." % spec.USB_THRU_LABELS[thru]
+
     def _label(self, n):
         return spec.patch_label(n, self.d.full_size)
 
@@ -267,14 +285,15 @@ class Tools(object):
         n = self.d.current_patch_number()
         name = self._current_name()
         return ("Connected to the %s over USB (device ID %d, MIDI port \"%s\").\n"
-                "Selected patch: %s \"%s\"." % (
+                "Selected patch: %s \"%s\".\n%s" % (
                     self.d.model, self.d.dev + 1, spec._safe(self.d.port_name or ""),
-                    self._label(n), name))
+                    self._label(n), name, self._thru_line()))
 
     def _gt_hardware_check(self, args):
         lines = ["Hardware check on the %s (read-only):" % self.d.model]
         n = self.d.current_patch_number()
         lines.append("- Identity and patch number: OK (selected: %s \"%s\")" % (self._label(n), self._current_name()))
+        lines.append("- " + self._thru_line())
         layout = spec.patch_layout(self.d.full_size)
         tables = spec.tables()
         base_sizes = {}
