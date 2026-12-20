@@ -32,5 +32,5 @@ if [ -z "$PY" ]; then
   finish 1
 fi
 
-"$PY" -I tools/install.py
+GT_PYTHON="$PY" "$PY" -I tools/install.py
 finish $?

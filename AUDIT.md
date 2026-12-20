@@ -135,3 +135,24 @@ Kept as the work happens. Items are the 17 from the "what was missed" list, done
 - Stompbox links and LED colours are backed up and saved but not editable.
 - If the GT's firmware is older than BOSS's document, the newest types may be refused by the GT.
 - Python 3.8-3.10 untested by running.
+
+---
+
+# v3 log (2026-12-20): full code audit after v2
+
+All 3,355 lines re-read; static check for unused imports and unparsable files; every finding fixed and given a test.
+
+1. Saving split the chain order across two messages (the 161-byte routing block was cut at byte 128; the chain is bytes 104-152). BOSS: group parameters. Now the chain always travels in one message, as does each whole assign; a test inspects the messages of a save.
+2. The installer recorded Python's resolved, versioned path, which disappears when Python is updated (Homebrew). It now records the stable path the launcher found.
+3. A backup round (40 s) plus the wait for another copy (20 s) could reach a typical 60 s tool-call limit. Now 25 s and 10 s.
+4. Listing presets by plain number (1-10) was read as user patches and refused.
+5. From the TouchOSC project on the real GT: right after a change the GT can still report the old value. The read-back now retries (5 reads, 0.1 s apart) before reporting failure; the simulated GT can now lag, and a test covers edits, patch select, chain, assigns and save.
+6. Unused import removed. LICENSE name aligned with the repository's.
+
+Still open after v3 (cannot be closed without the hardware, or out of scope):
+- Never run on a Mac or a real GT. In particular unproven: Apple's MIDI callback through Python's ctypes on Apple silicon; that the GT keeps patches written to user slots this way; the shared FX slots; preset names; how fast the real GT answers (a slow unit could make save or a 250-name list approach the tool-call time limit).
+- Master delay FILTER/TIMEx2/DELAY PHASE/FBK PHASE: no address in BOSS's document.
+- BOSS's "(*)" marks inside lists of choices (for example which switch functions or assign sources exist only on the full-size unit) were removed when cleaning the lists, so a few choices offered on a CORE may be refused by the GT.
+- before-save / before-restore files are never deleted automatically, so the backups folder grows.
+- Stompbox links and LED colours are saved and backed up but not editable. System settings are not backed up.
+- Python 3.8-3.10 not run.

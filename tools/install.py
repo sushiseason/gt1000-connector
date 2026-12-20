@@ -143,7 +143,11 @@ def self_test(python, run_py):
 def main(home=None, src_root=None, python=None, out=say):
     home = home or os.path.expanduser("~")
     src_root = src_root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    python = python or os.path.realpath(sys.executable)
+    # Use the stable path the launcher found (for example /opt/homebrew/bin/python3), not the
+    # versioned folder it points into: that folder disappears when Python is updated.
+    python = python or os.environ.get("GT_PYTHON") or os.path.abspath(sys.executable)
+    if not os.path.isabs(python) or not os.access(python, os.X_OK):
+        raise InstallError("Python wasn't found where the launcher said it was.")
     if sys.version_info < (3, 8):
         raise InstallError("Python 3.8 or newer is needed.")
     claude_dir = os.path.join(home, "Library", "Application Support", "Claude")

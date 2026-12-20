@@ -20,6 +20,8 @@ class FakeGT(object):
         self.writes = []                 # (addr, bytes) of every DT1 received
         self.requests = 0
         self.rng = random.Random(seed)
+        self.lag_reads = 0               # after a write, this many reads still show the old bytes
+        self._lagging = {}
         self.names_need_editor = False
         self.reject_chain = False
         self.silent_ranges = []          # (start, end) address ranges that never answer
@@ -77,10 +79,18 @@ class FakeGT(object):
                     spec.PATCH_NAMES_BASE <= addr < spec.PATCH_NAMES_BASE + 8000:
                 return []
             out = []
+            whole = bytearray(self.get(addr, size))
+            for a, (old, left) in list(self._lagging.items()):
+                if addr <= a < addr + size:
+                    whole[a - addr] = old
+                    if left <= 1:
+                        del self._lagging[a]
+                    else:
+                        self._lagging[a] = (old, left - 1)
             pos = 0
             while pos < size:
                 n = min(self.reply_chunk, size - pos)
-                m = bytearray(sysex.build_dt1(self.dev, addr + pos, list(self.get(addr + pos, n))))
+                m = bytearray(sysex.build_dt1(self.dev, addr + pos, list(whole[pos:pos + n])))
                 if self.corrupt:
                     m[-2] = (m[-2] + 1) % 128
                 out.append(bytes(m))
@@ -93,6 +103,10 @@ class FakeGT(object):
             if self.reject_chain and addr <= chain0 < addr + len(data):
                 return []
             if not self.ignore_writes:
+                if self.lag_reads:
+                    for i, b in enumerate(data):
+                        if self._byte(addr + i) != b:
+                            self._lagging[addr + i] = (self._byte(addr + i), self.lag_reads)
                 self.put(addr, data)
                 if addr == spec.SYSTEM_PATCH_NUMBER and len(data) == 4:
                     n = sysex.nibbles_decode(data)

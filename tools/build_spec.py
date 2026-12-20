@@ -15,7 +15,6 @@ It refuses to write the JSON if any table can't be read cleanly.
 import json
 import os
 import re
-import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)

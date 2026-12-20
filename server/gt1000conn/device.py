@@ -14,6 +14,9 @@ REPLY_TIMEOUT = 0.8      # seconds to wait for the first reply to a read
 CHUNK_TIMEOUT = 0.5      # seconds to wait between reply pieces of one read
 IDENTITY_TIMEOUT = 0.6
 WRITE_GAP = 0.01         # pause between write messages
+SETTLE_TRIES = 5         # read-backs after a write before deciding the GT didn't keep it
+SETTLE_GAP = 0.1         # seconds between those read-backs (a real GT can report the old
+                         # value for a moment after a change)
 
 MODELS = {0x00: "GT-1000", 0x01: "GT-1000L", 0x02: "GT-1000CORE"}
 
@@ -163,19 +166,30 @@ class Device(object):
             deadline = self._clock() + CHUNK_TIMEOUT
         return bytes(buf)
 
-    def write(self, addr, data, verify=True):
+    def write(self, addr, data, verify=True, together=()):
+        """Send data to the GT. `together` lists (start, length) runs inside the
+        data that must travel in one message (BOSS "group parameters")."""
         data = bytes(data)
-        pos = 0
-        while pos < len(data):
-            chunk = data[pos:pos + sysex.MAX_DT1_DATA]
-            self.port.send(sysex.build_dt1(self.dev, addr + pos, chunk))
-            pos += len(chunk)
+        for start, end in split_points(len(data), together):
+            self.port.send(sysex.build_dt1(self.dev, addr + start, data[start:end]))
             self._sleep(WRITE_GAP)
         if verify:
-            back = self.read(addr, len(data))
+            back = self.read_settled(addr, data)
             if back != data:
                 raise GTError("The GT didn't keep the value that was sent (at %s). Nothing else "
                               "was changed." % sysex.addr_hex(addr))
+
+    def read_settled(self, addr, expect):
+        """Read back after a write. If the GT still shows something else, wait a
+        moment and read again, a few times, before giving that answer."""
+        expect = bytes(expect)
+        back = self.read(addr, len(expect))
+        tries = 1
+        while back != expect and tries < SETTLE_TRIES:
+            self._sleep(SETTLE_GAP)
+            back = self.read(addr, len(expect))
+            tries += 1
+        return back
 
     # --------------------------------------------------------------- patches
     def current_patch_number(self):
@@ -206,8 +220,29 @@ class Device(object):
         return out
 
     def write_layout(self, base_of_area, blocks):
+        groups = spec.group_runs()
         for area, o, data in blocks:
-            self.write(base_of_area(area) + o, data, verify=True)
+            self.write(base_of_area(area) + o, data, verify=True, together=groups.get((area, o), ()))
+
+
+def split_points(length, together=()):
+    """(start, end) pieces of at most MAX_DT1_DATA bytes that never cut through a
+    run listed in `together`."""
+    edges = {0, length}
+    for start, n in together:
+        if n > sysex.MAX_DT1_DATA or start < 0 or start + n > length:
+            raise GTError("internal: group run doesn't fit one message")
+        edges.add(start)
+        edges.add(start + n)
+    edges = sorted(edges)
+    out = []
+    for a, b in zip(edges, edges[1:]):
+        pos = a
+        while pos < b:
+            end = min(pos + sysex.MAX_DT1_DATA, b)
+            out.append((pos, end))
+            pos = end
+    return out
 
 
 def clean_name(raw):

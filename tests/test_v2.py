@@ -405,6 +405,83 @@ class TestAssign(Base):
         self.assertEqual((len(trig.labels), trig.labels[0]), (85, "PATCH CHANGE"))
 
 
+class TestAuditFixes(Base):
+    def test_gt_that_reports_old_value_briefly(self):
+        """Seen on the real GT in the TouchOSC project: right after a change, a read can still
+        show the old value. That must not be reported as a failure."""
+        self.gt.lag_reads = 3
+        sleeps = []
+        self.dev._sleep = sleeps.append
+        self.ok("gt_set_parameter", block="comp", parameter="LEVEL", value=41)
+        self.ok("gt_set_effect", block="reverb", on=self.gt.get(spec.TEMP_BASE[1] + spec.BLOCKS["reverb"][1], 1)[0] != 1)
+        self.ok("gt_select_patch", patch="U003")
+        self.assertGreaterEqual(sleeps.count(0.1), 3)
+        self.gt.lag_reads = 0
+        s = self.ok("gt_save_patch", slot="U020")
+        self.gt.lag_reads = 2
+        self.ok("gt_save_patch", slot="U020", confirm=s.split('confirm "')[1].split('"')[0])
+        self.gt.lag_reads = 0; self.gt._lagging = {}
+        self.gt.ignore_writes = True                     # a write that truly isn't kept is still caught
+        self.assertIn("didn't keep", self.bad("gt_set_parameter", block="comp", parameter="LEVEL", value=42))
+
+    def test_chain_and_assign_with_lag(self):
+        addr = spec.TEMP_BASE[1] + spec.BLOCKS["master"][1] + 0x68
+        self.gt.put(addr, list(range(49)))
+        labels = [p for p in spec.tables()["PatchEfct"]["params"] if p.group][0].labels
+        new = list(labels); new[0], new[1] = new[1], new[0]
+        t = spec.tables()["Assign"]; blank = bytearray(t["size"])
+        for nm, raw in (("TARGET MIN", 32768), ("TARGET MAX", 32769), ("ACT RANGE HI", 16383)):
+            q = spec.find_param("Assign", nm); blank[q.offset:q.offset + q.bytes] = bytes(spec.encode(q, raw))
+        self.gt.put(spec.TEMP_BASE[1] + spec.off(3, 0), blank)
+        self.gt.lag_reads = 3
+        self.dev._sleep = lambda s: None
+        self.ok("gt_set_chain", order=new)
+        self.ok("gt_set_assign", assign=1, settings={"SW": "ON", "SOURCE": "CTL1"})
+
+    def test_save_sends_chain_in_one_message_and_assigns_whole(self):
+        s = self.ok("gt_save_patch", slot="U030")
+        self.gt.writes = []
+        self.ok("gt_save_patch", slot="U030", confirm=s.split('confirm "')[1].split('"')[0])
+        base = spec.user_area_base(1, 29)
+        chain0 = base + spec.BLOCKS["master"][1] + 0x68
+        covering = [(a, d) for a, d in self.gt.writes if a <= chain0 + 48 and a + len(d) > chain0]
+        self.assertEqual(len(covering), 1, "the chain order must travel in one message")
+        self.assertTrue(covering[0][0] <= chain0 and covering[0][0] + len(covering[0][1]) >= chain0 + 49)
+        for i in range(16):
+            a0 = base + spec.off(3, 0) + i * 0x40
+            self.assertIn((a0, self.gt.get(a0, 44)), self.gt.writes)
+        for a, d in self.gt.writes:
+            self.assertLessEqual(len(d), sysex.MAX_DT1_DATA)
+
+    def test_split_points_fuzz(self):
+        from gt1000conn.device import split_points
+        r = random.Random(11)
+        for _ in range(3000):
+            n = r.randint(1, 700)
+            runs = []
+            pos = 0
+            while pos < n and r.random() < 0.6:
+                s = r.randint(pos, n - 1); ln = r.randint(1, min(128, n - s))
+                runs.append((s, ln)); pos = s + ln
+            parts = split_points(n, runs)
+            self.assertEqual(parts[0][0], 0); self.assertEqual(parts[-1][1], n)
+            for (a, b), (c, d) in zip(parts, parts[1:]):
+                self.assertEqual(b, c)
+            for a, b in parts:
+                self.assertTrue(0 < b - a <= 128)
+                for s, ln in runs:
+                    self.assertFalse(s < a < s + ln or s < b < s + ln, (n, runs, parts))
+
+    def test_presets_by_plain_number(self):
+        s = self.ok("gt_list_patches", bank="preset", start=1, end="3").splitlines()
+        self.assertEqual([l.split()[0] for l in s], ["P001", "P002", "P003"])
+        self.bad("gt_list_patches", bank="preset", start=0)
+        self.bad("gt_list_patches", bank="preset", start=251)
+
+    def test_time_limits(self):
+        self.assertLessEqual(tools_mod.BACKUP_ROUND_SECONDS + lock_mod.WAIT_SECONDS, 40)
+
+
 class TestModelOnlySettings(Base):
     def test_core_hides_and_refuses_full_size_settings(self):
         s = self.ok("gt_read_current_patch", block="common")

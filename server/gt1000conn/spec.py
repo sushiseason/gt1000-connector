@@ -199,6 +199,20 @@ def pedal_position_ranges():
     return out
 
 
+def group_runs():
+    """{(area, block offset): [(start, length), ...]} for settings BOSS says must
+    arrive in one message: the chain order, and each whole assign."""
+    out = {}
+    area, o, _, _ = BLOCKS["master"]
+    chain = [p for p in tables()["PatchEfct"]["params"] if p.group]
+    out[(area, o)] = [(chain[0].offset, chain[-1].offset + 1 - chain[0].offset)]
+    size = tables()["Assign"]["size"]
+    for i in range(16):
+        a2, o2, _, _ = BLOCKS["assign%d" % (i + 1)]
+        out[(a2, o2)] = [(0, size)]
+    return out
+
+
 def parse_patch(value, full_size=False):
     """'U005', 'P010', 5, 'U01-5', 'P50-5' -> patch number 0-499."""
     if isinstance(value, str) and len(value) <= 16 and value.strip()[:1].upper() == "P":

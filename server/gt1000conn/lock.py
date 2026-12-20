@@ -10,7 +10,7 @@ try:
 except ImportError:          # not a Mac/Linux system
     fcntl = None
 
-WAIT_SECONDS = 20
+WAIT_SECONDS = 10
 
 
 class Busy(Exception):

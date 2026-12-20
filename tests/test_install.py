@@ -146,6 +146,25 @@ class TestInstall(unittest.TestCase):
         self.assertIn("Install stopped", p.stdout.decode())
         self.assertNotIn("Traceback", p.stdout.decode())
 
+    def test_python_path_is_not_resolved_to_a_versioned_folder(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            link = os.path.join(tmp, "python3")
+            os.symlink(os.path.realpath(sys.executable), link)       # like /opt/homebrew/bin/python3 -> Cellar/3.x/...
+            install.main(home=self.home, src_root=ROOT, python=link, out=self.lines.append)
+            self.assertEqual(self.read_cfg()["mcpServers"]["gt1000"]["command"], link)
+            os.environ["GT_PYTHON"] = link
+            try:
+                install.main(home=self.home, src_root=ROOT, out=self.lines.append)
+            finally:
+                del os.environ["GT_PYTHON"]
+            self.assertEqual(self.read_cfg()["mcpServers"]["gt1000"]["command"], link)
+            for bad in ("python3", os.path.join(tmp, "missing")):
+                with self.assertRaises(install.InstallError):
+                    install.main(home=self.home, src_root=ROOT, python=bad, out=self.lines.append)
+        finally:
+            shutil.rmtree(tmp)
+
     def test_home_with_spaces_and_quotes(self):
         home2 = tempfile.mkdtemp(suffix=" it's \"odd\" $HOME `x`")
         try:

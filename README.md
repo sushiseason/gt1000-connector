@@ -72,7 +72,8 @@ saved by this program until `gt_hardware_check` on a real unit shows where they 
 ## How edits and saving work
 
 - An edit changes the patch you're playing right away. Every edit is read back from the GT to
-  confirm it took.
+  confirm it took. If the GT still shows the old value for a moment, the program waits and reads
+  again (up to half a second) before calling it a failure.
 - Edits are not saved. If you switch patches on the GT, they're gone, the same as turning a
   knob on the GT without pressing WRITE.
 - Saving takes two steps. Step 1 copies the target slot's current contents to this Mac and
@@ -104,6 +105,8 @@ saved by this program until `gt_hardware_check` on a real unit shows where they 
   isn't enough) and reopen it.
 - **"BOSS TONE STUDIO is open"**: close it, then ask again.
 - **"Another copy is using the GT"**: wait a few seconds and ask again.
+- **Only one computer at a time**: the GT has one USB port. While it's plugged into this Mac,
+  nothing else (for example a controller screen on another computer) can talk to it over USB.
 - **Preset names don't list**: some units only give the preset name list in "editor mode". The
   program switches that on briefly and off again. If the GT still doesn't answer, preset names
   aren't available over USB on that unit.

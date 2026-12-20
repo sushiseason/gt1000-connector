@@ -15,7 +15,7 @@ from .device import GTError, NoReply, NotFound, clean_name, layout_digest
 from .lock import Busy
 
 TOKEN_LIFETIME = 600          # seconds a confirmation code stays valid
-BACKUP_ROUND_SECONDS = 40     # one backup call works this long, then reports progress
+BACKUP_ROUND_SECONDS = 25     # one backup call works this long, then reports progress
 FORMAT = "gt1000-connector-backup-1"
 MAX_BACKUP_FILE = 2 * 1024 * 1024
 
@@ -105,7 +105,7 @@ TOOLS = [
           required=["order"], read_only=False),
     _tool("gt_backup_user_patches", "GT-1000: back up user patches",
           "Copy all 250 user patches from the GT into a backup folder on this Mac. Reads only; "
-          "changes nothing on the GT. Works in rounds of about 40 seconds: if it says it isn't "
+          "changes nothing on the GT. Works in rounds of about 25 seconds: if it says it isn't "
           "finished, call it again with the backup_id and start it gives you, until it reports all "
           "250 done.",
           {"backup_id": {"type": "string", "description": "Continue this backup (from a previous call)"},
@@ -426,7 +426,11 @@ class Tools(object):
         def one(key, default):
             if key not in args:
                 return default
-            n = self._parse_patch(args[key])
+            v = args[key]
+            if preset and ((isinstance(v, int) and not isinstance(v, bool)) or
+                           (isinstance(v, str) and v.strip().isdigit() and len(v) <= 8)):
+                v = "P%s" % str(v).strip()        # a plain number means that preset
+            n = self._parse_patch(v)
             if not first <= n <= last:
                 raise ToolError("%s isn't a %s patch." % (self._label(n), "preset" if preset else "user"))
             return n
@@ -600,7 +604,7 @@ class Tools(object):
         if bytes(new) == bytes(old):
             return "%s already has those values. Nothing was sent." % label
         self.d.write(addr, bytes(new), verify=False)
-        back = self.d.read(addr, t["size"])
+        back = self.d.read_settled(addr, bytes(new))
         if back != bytes(new):
             if back == old:
                 raise ToolError("The GT didn't accept those %s settings and kept the old ones. The usual "
@@ -629,6 +633,8 @@ class Tools(object):
         first = params[0].offset
         if [p.offset for p in params] != list(range(first, first + len(params))):
             raise GTError("internal: chain settings are not in one run")
+        if len(params) > sysex.MAX_DT1_DATA:
+            raise GTError("internal: chain doesn't fit one message")
         addr = self.d.temp_addr(1, spec.BLOCKS["master"][1]) + first
         old = list(self.d.read(addr, len(params)))
         if sorted(old) != sorted(new):
@@ -637,7 +643,7 @@ class Tools(object):
         if old == new:
             return "The chain is already in that order. Nothing was sent."
         self.d.write(addr, new, verify=False)       # one message: BOSS requires the group together
-        back = list(self.d.read(addr, len(params)))
+        back = list(self.d.read_settled(addr, new))
         if back != new:
             if back == old:
                 raise ToolError("The GT didn't accept that chain order and kept the old one. (The GT "
