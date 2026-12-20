@@ -6,8 +6,10 @@
 #include <string.h>
 
 typedef void (*ReadProc)(const void *pktlist, void *readRefCon, void *srcRefCon);
-const void *kMIDIPropertyDisplayName = "display";
-const void *kMIDIPropertyName = "name";
+/* Like Apple's library: these constants are NULL until the library has been used once. */
+const void *kMIDIPropertyDisplayName = 0;
+const void *kMIDIPropertyName = 0;
+static void wake(void) { kMIDIPropertyDisplayName = "display"; kMIDIPropertyName = "name"; }
 const void *kCFRunLoopDefaultMode = "default";
 
 static ReadProc g_proc; static void *g_refcon[64]; static uint32_t g_connected[64]; static int g_nconn;
@@ -21,19 +23,22 @@ unsigned char CFStringGetCString(void *ref, char *buf, long size, uint32_t enc) 
 void CFRelease(void *ref) { g_live_strings--; free(ref); }
 int32_t CFRunLoopRunInMode(void *mode, double secs, unsigned char ret) { g_pumps++; return 1; }
 
-int32_t MIDIClientCreate(void *name, void *proc, void *refcon, uint32_t *out) { g_clients++; *out = 1000; return name ? 0 : -50; }
+int32_t MIDIClientCreate(void *name, void *proc, void *refcon, uint32_t *out) { wake(); g_clients++; *out = 1000; return name ? 0 : -50; }
 int32_t MIDIClientDispose(uint32_t c) { g_clients--; return 0; }
 int32_t MIDIInputPortCreate(uint32_t client, void *name, ReadProc proc, void *refcon, uint32_t *out) {
   if (client != 1000) return -50; g_proc = proc; g_ports++; *out = 2000; return 0; }
 int32_t MIDIOutputPortCreate(uint32_t client, void *name, uint32_t *out) { if (client != 1000) return -50; g_ports++; *out = 3000; return 0; }
 int32_t MIDIPortDispose(uint32_t p) { g_ports--; return 0; }
-unsigned long MIDIGetNumberOfSources(void) { return g_nsrc; }
+unsigned long MIDIGetNumberOfSources(void) { wake(); return g_nsrc; }
 uint32_t MIDIGetSource(unsigned long i) { return 11 + (uint32_t)i; }
 unsigned long MIDIGetNumberOfDestinations(void) { return g_ndst; }
 uint32_t MIDIGetDestination(unsigned long i) { return 21 + (uint32_t)i; }
+static int g_blank_calls;   /* the first N name requests fail, as seen on a real Mac */
+void fake_blank(int n) { g_blank_calls = n; }
 int32_t MIDIObjectGetStringProperty(uint32_t obj, const void *key, void **out) {
+  if (g_blank_calls > 0) { g_blank_calls--; return -10835; }
   const char *n = (obj == 11 || obj == 21) ? "GT-1000" : (obj == 12 || obj == 22) ? "GT-1000 DAW CTRL" : NULL;
-  if (!n || key != kMIDIPropertyDisplayName) return -10835;
+  if (!key || !n || key != kMIDIPropertyDisplayName) return -10835;
   g_live_strings++; *out = strdup(n); return 0; }
 int32_t MIDIPortConnectSource(uint32_t port, uint32_t src, void *refcon) {
   if (port != 2000 || g_nconn >= 64) return -50; g_connected[g_nconn] = src; g_refcon[g_nconn++] = refcon; return 0; }

@@ -14,6 +14,10 @@ REPLY_TIMEOUT = 0.8      # seconds to wait for the first reply to a read
 CHUNK_TIMEOUT = 0.5      # seconds to wait between reply pieces of one read
 IDENTITY_TIMEOUT = 0.6
 WRITE_GAP = 0.01         # pause between write messages
+FIND_TRIES = 12          # looks at the Mac's MIDI device list this many times...
+FIND_GAP = 0.2           # ...this far apart, before deciding the GT isn't there. Seen on a
+                         # real Mac: the first look returns the devices with BLANK names;
+                         # a moment later the names are filled in.
 SETTLE_TRIES = 5         # read-backs after a write before deciding the GT didn't keep it
 SETTLE_GAP = 0.1         # seconds between those read-backs (a real GT can report the old
                          # value for a moment after a change)
@@ -68,10 +72,14 @@ class Device(object):
             self.port = self._port_factory()
         api = self.port.api
         pump = getattr(api, "pump", None)
-        if pump:
-            pump()
-        sources = [(ep, nm) for ep, nm in api.sources() if self._wanted(nm)]
-        dests = [(ep, nm) for ep, nm in api.destinations() if self._wanted(nm)]
+        sources = dests = []
+        for attempt in range(FIND_TRIES):
+            if pump:
+                pump(0.02 if attempt == 0 else FIND_GAP)
+            sources = [(ep, nm) for ep, nm in api.sources() if self._wanted(nm)]
+            dests = [(ep, nm) for ep, nm in api.destinations() if self._wanted(nm)]
+            if sources and dests:
+                break
         if not sources or not dests:
             self.close()
             raise NotFound(

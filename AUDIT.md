@@ -164,3 +164,28 @@ Still open after v3 (cannot be closed without the hardware, or out of scope):
 The address map and identity reply were re-checked against the PDF itself (v2 had only rebuilt the parameter tables from it). Result: identity reply layout, model byte (GT-1000CORE = 02H), patch number address, playing-patch areas (10 00 / 10 01 / 10 02) and user-patch areas (20 00 .. 25 6D) all match. The patch-name-list and editor-mode addresses are NOT in BOSS's document; they rest on pygt1000's captured traffic only.
 
 Found while reading the document's first page: when the GT's USB IN THRU setting is USB OUT or USB/MIDI, the GT sends back over USB everything it receives. The program's own write message would return and could be taken for the GT's read-back answer, making a failed write look checked. Fix: every changing tool reads that setting first and refuses unless it is OFF or MIDI OUT; gt_status and gt_hardware_check report it. The simulated GT now echoes when the setting is on; a test covers all seven changing tools and confirms reading still works with echo.
+
+---
+
+# v5 log (2026-12-20): first contact with the real Mac and GT-1000CORE
+
+v4 was installed on the owner's Mac. Result: the program started and loaded Apple's MIDI system, but reported that the GT wasn't in the Mac's MIDI devices, while Audio MIDI Setup showed a "GT-1000" device online with ports "GT-1000" and "GT-1000 DAW CTRL".
+
+A read-only diagnostic run on the Mac showed why: macOS returned 2 sources and 2 destinations, but with BLANK names on the first request for their names. Asked again later in the same process, the names were correct, and the program then connected: identity reply = GT-1000CORE, device ID 17, patch number and patch name read correctly.
+
+Fix: the search for the GT now looks at the device list up to 12 times, 0.2 s apart, before deciding the GT isn't there. The simulated Mac MIDI list and the stand-in MIDI library can now return blank names first; two tests cover it.
+
+Now proven on real hardware: Apple's MIDI calls through ctypes on Apple silicon (Python 3.15 from Homebrew), endpoint listing, the identity handshake, the model byte for the CORE, reading the patch number and patch name.
+
+---
+
+# v6 log (2026-12-20)
+
+v5's fix (look again for 2.4 s) did not help on the real Mac. A second diagnostic there found the actual cause: Apple's property-name constants (kMIDIPropertyDisplayName, kMIDIPropertyName) are NULL when read straight after loading the CoreMIDI library and are only filled in once the library has been used. The program read them at load time and kept the NULLs, so every request for a device name failed, however often it was repeated. Printed on the Mac: before first call = None; after = valid; names then = "GT-1000" and "GT-1000 GT-1000 DAW CTRL".
+
+Fix: one harmless CoreMIDI call is made before the constants are read, and they are re-read whenever they are still empty. The stand-in MIDI library now starts with NULL constants like Apple's, and a test loads a fresh copy of it to prove the names arrive. The v5 retry loop stays; it is harmless.
+
+Lesson recorded: the stand-in library copied Apple's function signatures but not this start-up behaviour, so 142 tests passed over a bug that stopped the program at its first step on real hardware.
+
+Real-Mac result for v6: installer printed "GT check: Connected to the GT-1000CORE over USB (device ID 17, MIDI port "GT-1000"). Selected patch: U003 "Clean". USB IN THRU on the GT is OFF: fine."
+(AUDIT.md in the v6 zip was written before this run; this line is in the GitHub copy.)

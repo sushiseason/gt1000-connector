@@ -121,17 +121,33 @@ class CoreMIDI(object):
         cm.MIDIPortDisconnectSource.argtypes = [u32, u32]
         cm.MIDISend.restype = ctypes.c_int32
         cm.MIDISend.argtypes = [u32, u32, ctypes.c_char_p]
-        try:
-            self.kDisplayName = ctypes.c_void_p.in_dll(cm, "kMIDIPropertyDisplayName").value
-            self.kName = ctypes.c_void_p.in_dll(cm, "kMIDIPropertyName").value
-        except ValueError:
-            raise MidiError("CoreMIDI is missing an expected setting name.")
+        # Apple fills in the property-name constants only once the library has been
+        # used: read straight after loading, they are NULL (seen on a real Mac, where
+        # every device name then came back blank). So make one harmless call first,
+        # and read them again later if they are still empty (see _keys).
+        cm.MIDIGetNumberOfSources()
+        self.kDisplayName = None
+        self.kName = None
+        self._keys()
 
-    def pump(self):
+    def _keys(self):
+        """The two property-name constants, read when needed and never kept as NULL."""
+        if not self.kDisplayName or not self.kName:
+            try:
+                self.kDisplayName = ctypes.c_void_p.in_dll(self.cm, "kMIDIPropertyDisplayName").value
+                self.kName = ctypes.c_void_p.in_dll(self.cm, "kMIDIPropertyName").value
+            except ValueError:
+                raise MidiError("CoreMIDI is missing an expected setting name.")
+        return [k for k in (self.kDisplayName, self.kName) if k]
+
+    def pump(self, seconds=0.02):
         """Give macOS a moment to deliver device plug/unplug news, so the
         device list is current. Must be called on the thread that made the client."""
         if self._runloop_mode:
-            self.cf.CFRunLoopRunInMode(self._runloop_mode, 0.02, 0)
+            self.cf.CFRunLoopRunInMode(self._runloop_mode, float(seconds), 0)
+        else:
+            import time
+            time.sleep(seconds)
 
     def cfstr(self, s):
         ref = self.cf.CFStringCreateWithCString(None, s.encode("utf-8"), kCFStringEncodingUTF8)
@@ -147,7 +163,7 @@ class CoreMIDI(object):
         return buf.value.decode("utf-8", "replace") if ok else ""
 
     def endpoint_name(self, ep):
-        for key in (self.kDisplayName, self.kName):
+        for key in self._keys():
             out = ctypes.c_void_p()
             if self.cm.MIDIObjectGetStringProperty(ep, key, ctypes.byref(out)) == 0 and out.value:
                 try:

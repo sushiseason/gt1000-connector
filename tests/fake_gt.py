@@ -125,18 +125,27 @@ class FakeGT(object):
 
 
 class FakeApi(object):
+    blank_looks = 0          # class-wide: the first N looks return blank names (seen on a real Mac)
+
     def __init__(self, names):
         self.names = names
         self.pumped = 0
+        self.looks = 0
 
-    def pump(self):
+    def pump(self, seconds=0.02):
         self.pumped += 1
 
+    def _names(self):
+        self.looks += 1
+        if self.looks <= 2 * FakeApi.blank_looks:
+            return ["" for _ in self.names]
+        return self.names
+
     def sources(self):
-        return [(100 + i, n) for i, n in enumerate(self.names)]
+        return [(100 + i, n) for i, n in enumerate(self._names())]
 
     def destinations(self):
-        return [(200 + i, n) for i, n in enumerate(self.names)]
+        return [(200 + i, n) for i, n in enumerate(self._names())]
 
 
 class FakePort(object):

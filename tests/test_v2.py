@@ -499,6 +499,22 @@ class TestAuditFixes(Base):
         self.gt.put(spec.SYSTEM_USB_IN_THRU, [0x7F])                   # garbage value is treated as OFF, not a crash
         self.ok("gt_status")
 
+    def test_mac_returns_blank_device_names_at_first(self):
+        """Found on the real Mac: the first look at the MIDI device list gives blank names."""
+        import fake_gt
+        try:
+            fake_gt.FakeApi.blank_looks = 3
+            s = self.ok("gt_status")
+            self.assertIn("GT-1000CORE", s)
+            self.assertGreaterEqual(self.ports[0].api.pumped, 4)
+            self.dev.close()
+            fake_gt.FakeApi.blank_looks = 50                 # names never arrive: clear message, no hang
+            t0 = time.monotonic()
+            self.assertIn("isn't showing up", self.bad("gt_status"))
+            self.assertLess(time.monotonic() - t0, 3)
+        finally:
+            fake_gt.FakeApi.blank_looks = 0
+
     def test_presets_by_plain_number(self):
         s = self.ok("gt_list_patches", bank="preset", start=1, end="3").splitlines()
         self.assertEqual([l.split()[0] for l in s], ["P001", "P002", "P003"])

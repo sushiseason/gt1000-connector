@@ -109,6 +109,27 @@ class TestThroughFakeLibrary(unittest.TestCase):
         self.assertEqual(self.counter(3), 0)                    # client disposed
         self.assertEqual(self.counter(1), strings0)             # every CF string released
 
+    def test_name_constants_are_null_until_the_library_is_used(self):
+        """Found on the real Mac: read too early, the property-name constants are NULL and
+        every device name comes back blank. Each test starts a fresh copy of the library."""
+        import shutil
+        fresh = os.path.join(self.tmp, "fresh_%d.so" % id(self))
+        shutil.copy(self.lib_path, fresh)
+        raw = ctypes.CDLL(fresh)
+        self.assertIsNone(ctypes.c_void_p.in_dll(raw, "kMIDIPropertyDisplayName").value)   # NULL straight after loading
+        api = coremidi.CoreMIDI(fresh, fresh)
+        self.assertTrue(api.kDisplayName and api.kName)
+        self.assertEqual([n for _, n in api.sources()], ["GT-1000", "GT-1000 DAW CTRL"])
+        api.kDisplayName = api.kName = None                    # even if lost, they are read again
+        self.assertEqual([n for _, n in api.destinations()], ["GT-1000", "GT-1000 DAW CTRL"])
+
+    def test_names_blank_at_first_like_a_real_mac(self):
+        self.lib.fake_blank(8)            # 4 endpoints x 2 name keys fail on the first look
+        self.dev.connect()
+        self.assertEqual(self.dev.port_name, "GT-1000")
+        self.assertGreaterEqual(self.counter(0), 2)
+        self.dev.close()
+
     def test_send_failure_is_plain(self):
         self.dev.connect()
         self.lib.fake_set(0, 1)
