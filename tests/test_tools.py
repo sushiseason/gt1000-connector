@@ -84,6 +84,30 @@ class TestRead(Base):
         self.assertRegex(s, r"delay1\s+ON")
         self.assertRegex(s, r"delay2\s+OFF")
 
+    def test_master_delay_time_note_values_sit_at_2001_like_the_real_gt(self):
+        """Found on the real GT: master delay TIME holds 2009 for a dotted 8th, not 4009."""
+        md = self.t(1, spec.BLOCKS["master_delay"][1])
+        self.gt.put(md + 2, sysex.nibbles_encode(2009, 4))
+        self.assertIn("TIME = Dotted8thNote", self.ok("gt_read_current_patch", block="master_delay"))
+        self.ok("gt_set_parameter", block="master_delay", parameter="TIME", value="QuarterNote")
+        self.assertEqual(sysex.nibbles_decode(self.gt.get(md + 2, 4)), 2010)
+        self.ok("gt_set_parameter", block="master_delay", parameter="TIME", value="350ms")
+        self.assertEqual(sysex.nibbles_decode(self.gt.get(md + 2, 4)), 350)
+        before = len(self.gt.writes)
+        self.bad("gt_set_parameter", block="master_delay", parameter="TIME", value="2500ms")
+        self.assertEqual(len(self.gt.writes), before)
+        self.gt.put(md + 2, sysex.nibbles_encode(2500, 4))
+        self.assertIn("TIME = 2500 (out of range)", self.ok("gt_read_current_patch", block="master_delay"))
+
+    def test_select_waits_for_the_gt_to_load_the_patch(self):
+        """Found on the real GT: right after a patch change the playing patch still reads as
+        the old one, so the reply named the wrong patch."""
+        self.gt.set_name(spec.user_area_base(1, 4), "Fifth One")
+        self.gt.select_lag = 4
+        s = self.ok("gt_select_patch", patch="U005")
+        self.assertIn('U005 "Fifth One"', s)
+        self.assertIn('"Fifth One"', self.ok("gt_read_current_patch"))      # the next read sees the new patch
+
     def test_summary(self):
         self.gt.put(self.t(1, spec.BLOCKS["comp"][1]), [1, 3])
         self.gt.put(self.t(1, spec.BLOCKS["reverb"][1]), [0])

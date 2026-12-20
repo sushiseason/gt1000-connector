@@ -199,3 +199,18 @@ First use from Claude Desktop on the real GT-1000CORE: gt_status OK; gt_hardware
 Cause: the overview asked each block for its first 2 bytes (switch + type). In the delay blocks the second setting is TIME, 4 bytes long, so the request stopped inside it. The real GT gives no answer at all to a read that stops inside a multi-byte setting. Reading the whole delay block on the same GT worked, which confirms it.
 
 Fix: the overview reads 2 bytes only where the second setting is one byte, otherwise 1. The stand-in GT now refuses any read that starts or stops inside a multi-byte setting, so the whole test suite checks every read in the program for this; no other read was affected. Writes were checked by hand: the only block split across messages is master/chain, and its split points fall on setting boundaries.
+
+---
+
+# v8 log (2026-12-20)
+
+First real patch work on the GT-1000CORE: six patches built with the edit tools and saved to U006-U011. Every edit and every save was read back by the tools; afterwards all six slots were copied off the GT again and compared byte by byte with the patch they started from. The only differences are the intended settings, plus the GT's own "ON OFF STATE" bytes in its LED block (BOSS table PatchLed, 00 16-00 1D), which the GT updates itself when switches change. U001-U005 were unchanged (same checksums before and after). Save, select, set value, set effect and backup now all have real-hardware results.
+
+Found on the real GT and fixed:
+
+1. Master delay TIME. BOSS's MIDI document gives 1-4018 ("1ms - 4000ms" then the note values), which puts a dotted 8th at 4009. The real unit holds 2009 for it: five third-party patches, three factory user patches (2009, 2010, 2012) and built-in preset P020 all have values 2001-2018, and BOSS's parameter guide lists the setting as "1ms-2000ms, BPM". The program showed "2009ms" and would have written 4009 for "Dotted8thNote". Now 1-2000 = ms and 2001-2018 = note values, as on the other delays; 2019-4018 are not offered because their meaning on the unit is not confirmed.
+2. Patch change. Right after a patch change the playing patch still read as the previous one, so the reply named the old patch (seen twice). The program now looks up the new patch's name where it is stored and waits until the playing patch shows it. The stand-in GT can now load a patch late, and a test covers it.
+
+Noted, not a fault: with TEMPO HOLD on, the GT keeps the current tempo across patch changes, so a patch's BPM can read differently after a change; BPM is now set explicitly before saving.
+
+Not confirmed: whether the saved patches survive a power cycle (they read back correctly from user memory twice, minutes apart, but the unit was not switched off).

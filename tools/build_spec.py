@@ -312,6 +312,20 @@ def apply_overrides(table, entry):
         entry["bias"] = 32768           # BOSS: add 32768 to the value
         entry.pop("note", None)
         entry.pop("labels", None)
+    if table == "PatchMstDelay" and name == "TIME":
+        # BOSS's document gives 1-4018 ("1ms - 4000ms", then 18 note values), which would put
+        # the note values at 4001-4018. A real GT-1000CORE stores them at 2001-2018, the same
+        # as the other delays: third-party patches, factory user patches and a built-in preset
+        # all hold 2009 / 2010 / 2012 here (dotted 8th / quarter / dotted quarter), and BOSS's
+        # parameter guide gives this setting as "1ms-2000ms, BPM". So: 1-2000 = ms, 2001-2018 =
+        # note values. What 2019-4018 mean on the unit is not confirmed, so they are not offered.
+        if entry["min"] != 1 or entry["max"] != 4018 or len(entry["labels"]) != 4018:
+            raise SystemExit("master delay TIME table changed")
+        notes = entry["labels"][4000:]
+        if notes[8] != "Dotted8thNote" or notes[9] != "QuarterNote":
+            raise SystemExit("master delay note list changed")
+        entry["labels"] = entry["labels"][:2000] + notes
+        entry["max"] = 2018
     if table == "PatchCommon" and name.startswith("Patch Name"):
         entry["namechar"] = True
 

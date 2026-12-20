@@ -14,6 +14,8 @@ from .coremidi import MidiError
 from .device import GTError, NoReply, NotFound, clean_name, layout_digest
 from .lock import Busy
 
+LOAD_TRIES = 15               # looks at the playing patch after a patch change
+LOAD_GAP = 0.1                # seconds between those looks
 TOKEN_LIFETIME = 600          # seconds a confirmation code stays valid
 BACKUP_ROUND_SECONDS = 25     # one backup call works this long, then reports progress
 FORMAT = "gt1000-connector-backup-1"
@@ -496,7 +498,29 @@ class Tools(object):
         old = self.d.current_patch_number()
         self.d.write(spec.SYSTEM_PATCH_NUMBER, sysex.nibbles_encode(n, 4), verify=True)
         return ("Switched from %s to %s \"%s\" (checked on the GT)." % (
-            self._label(old), self._label(n), self._current_name()))
+            self._label(old), self._label(n), self._wait_loaded(n)))
+
+    def _wait_loaded(self, n):
+        """After a patch change the GT needs a moment to load the patch: for a short while
+        the playing patch still reads as the previous one (seen on a real GT: the old name
+        came back). Look up the new patch's name where it is stored, then wait until the
+        playing patch shows that name, so the next read or edit acts on the right patch."""
+        try:
+            if n < spec.USER_SLOTS:
+                want = self.d.read_name(spec.user_area_base(1, n))
+            else:
+                want = clean_name(self.d.read(spec.PATCH_NAMES_BASE + n * 16, 16))
+        except NoReply:
+            want = None
+        name = self._current_name()
+        tries = 0
+        while tries < LOAD_TRIES and (want is None or name != want):
+            self.d._sleep(LOAD_GAP)
+            name = self._current_name()
+            tries += 1
+            if want is None and tries >= 3:
+                break
+        return name
 
     def _gt_set_parameter(self, args):
         block = self._check_block(args["block"])

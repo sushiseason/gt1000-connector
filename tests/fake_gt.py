@@ -20,6 +20,8 @@ class FakeGT(object):
         self.writes = []                 # (addr, bytes) of every DT1 received
         self.requests = 0
         self.rng = random.Random(seed)
+        self.select_lag = 0              # after a patch change, this many reads still show the old patch
+        self._pending_load = None
         self.lag_reads = 0               # after a write, this many reads still show the old bytes
         self._lagging = {}
         self.names_need_editor = False
@@ -61,6 +63,10 @@ class FakeGT(object):
             self._inside_set = s
         return self._inside_set
 
+    def _load(self, n):
+        for area, o, size in spec.patch_layout(self.model_byte != 0x02):
+            self.put(spec.TEMP_BASE[area] + o, self.get(spec.user_area_base(area, n) + o, size))
+
     def handle(self, msg):
         """One message in -> list of reply messages (bytes)."""
         if not self.online:
@@ -90,6 +96,11 @@ class FakeGT(object):
             if len(body) != 8:
                 return []
             self.requests += 1
+            if self._pending_load:
+                self._pending_load[1] -= 1
+                if self._pending_load[1] <= 0:
+                    self._load(self._pending_load[0])
+                    self._pending_load = None
             size = sysex.addr_to_int(body[4:8])
             if any(s <= addr + size - 1 and addr <= e for s, e in self.silent_ranges):
                 return []
@@ -133,8 +144,10 @@ class FakeGT(object):
                 if addr == spec.SYSTEM_PATCH_NUMBER and len(data) == 4:
                     n = sysex.nibbles_decode(data)
                     if n < 250:       # selecting a user patch loads it as the playing patch
-                        for area, o, size in spec.patch_layout(self.model_byte != 0x02):
-                            self.put(spec.TEMP_BASE[area] + o, self.get(spec.user_area_base(area, n) + o, size))
+                        if self.select_lag:
+                            self._pending_load = [n, self.select_lag]
+                        else:
+                            self._load(n)
             return []
         return []
 
