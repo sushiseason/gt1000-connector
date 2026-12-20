@@ -75,6 +75,15 @@ class TestRead(Base):
         self.assertEqual(self.ports[0].api.pumped, 1)
         self.assertEqual(len(self.gt.writes), 0)
 
+    def test_summary_never_cuts_a_setting_in_half(self):
+        """Found on the real GT: a read that stops inside delay TIME (4 bytes) gets no answer."""
+        d = self.t(1, spec.BLOCKS["delay1"][1])
+        self.assertEqual(self.gt.handle(sysex.build_rq1(self.gt.dev, d, 2)), [])      # the stand-in refuses it too
+        self.gt.put(d, [1])
+        s = self.ok("gt_read_current_patch")
+        self.assertRegex(s, r"delay1\s+ON")
+        self.assertRegex(s, r"delay2\s+OFF")
+
     def test_summary(self):
         self.gt.put(self.t(1, spec.BLOCKS["comp"][1]), [1, 3])
         self.gt.put(self.t(1, spec.BLOCKS["reverb"][1]), [0])

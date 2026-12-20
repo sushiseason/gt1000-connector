@@ -50,6 +50,17 @@ class FakeGT(object):
     def set_name(self, base, name):
         self.put(base, name.ljust(16).encode("ascii")[:16])
 
+    def _inside(self):
+        """Addresses in the current-patch area that lie inside a multi-byte setting."""
+        if getattr(self, "_inside_set", None) is None:
+            s = set()
+            for area, o, table, _ in spec.BLOCKS.values():
+                for p in spec.tables()[table]["params"]:
+                    for k in range(1, p.bytes):
+                        s.add(spec.TEMP_BASE[area] + o + p.offset + k)
+            self._inside_set = s
+        return self._inside_set
+
     def handle(self, msg):
         """One message in -> list of reply messages (bytes)."""
         if not self.online:
@@ -81,6 +92,10 @@ class FakeGT(object):
             self.requests += 1
             size = sysex.addr_to_int(body[4:8])
             if any(s <= addr + size - 1 and addr <= e for s, e in self.silent_ranges):
+                return []
+            # Like the real GT: no answer to a read that starts or stops in the middle
+            # of a setting that is several bytes long.
+            if addr in self._inside() or (addr + size) in self._inside():
                 return []
             if self.names_need_editor and not self.editor_mode() and \
                     spec.PATCH_NAMES_BASE <= addr < spec.PATCH_NAMES_BASE + 8000:

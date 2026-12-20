@@ -189,3 +189,13 @@ Lesson recorded: the stand-in library copied Apple's function signatures but not
 
 Real-Mac result for v6: installer printed "GT check: Connected to the GT-1000CORE over USB (device ID 17, MIDI port "GT-1000"). Selected patch: U003 "Clean". USB IN THRU on the GT is OFF: fine."
 (AUDIT.md in the v6 zip was written before this run; this line is in the GitHub copy.)
+
+---
+
+# v7 log (2026-12-20)
+
+First use from Claude Desktop on the real GT-1000CORE: gt_status OK; gt_hardware_check OK (all 135 blocks answered in the selected patch and in U001, 4.3 s per patch, full backup estimate about 18 minutes; preset name list answers); reading single blocks OK. The patch overview (gt_read_current_patch with no block) failed twice with "no reply at 10 00 1D 00".
+
+Cause: the overview asked each block for its first 2 bytes (switch + type). In the delay blocks the second setting is TIME, 4 bytes long, so the request stopped inside it. The real GT gives no answer at all to a read that stops inside a multi-byte setting. Reading the whole delay block on the same GT worked, which confirms it.
+
+Fix: the overview reads 2 bytes only where the second setting is one byte, otherwise 1. The stand-in GT now refuses any read that starts or stops inside a multi-byte setting, so the whole test suite checks every read in the program for this; no other read was affected. Writes were checked by hand: the only block split across messages is master/chain, and its split points fall on setting boundaries.

@@ -390,10 +390,13 @@ class Tools(object):
                 continue
             area, o, table, label = spec.BLOCKS[b]
             params = spec.tables()[table]["params"]
-            data = self.d.read(self.d.temp_addr(area, o), 2)
+            # A read must never stop in the middle of a setting that is several bytes
+            # long: the real GT does not answer such a request at all. (Delay's second
+            # setting, TIME, is 4 bytes long, so only its switch is read here.)
+            second = next((p for p in params if p.offset == 1 and p.bytes == 1), None)
+            data = self.d.read(self.d.temp_addr(area, o), 2 if second is not None else 1)
             sw = "ON " if data[0] == 1 else "OFF"
             extra = ""
-            second = next((p for p in params if p.offset == 1 and p.bytes == 1), None)
             if second is not None and ("TYPE" in second.name or "MODE" in second.name) and second.labels:
                 extra = spec.show(second, data[1])
             lines.append("  %-13s %s  %s" % (b, sw, extra))
