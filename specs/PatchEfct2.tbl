@@ -1,0 +1,9 @@
+=== PatchEfct2
+| 00 00 | 0aaa aaaa | N/A(fixed value) (127) |
+| 00 01 | 0aaa aaaa | MIX1 A LEVEL (0 - 100) |
+| 00 02 | 0aaa aaaa | MIX1 B LEVEL (0 - 100) |
+| 00 03 | 0aaa aaaa | MIX2 A LEVEL (0 - 100) |
+| 00 04 | 0aaa aaaa | MIX2 B LEVEL (0 - 100) |
+| 00 05 | 0aaa aaaa | MIX3 A LEVEL (0 - 100) |
+| 00 06 | 0aaa aaaa | MIX3 B LEVEL (0 - 100) |
+| 00 00 00 07 |Total Size |

@@ -1,0 +1,113 @@
+=== Assign
+| 00 00 | 0000 000a | SW (0 - 1) |
+| | | OFF, ON |
+|# 00 01 | 0000 aaaa |  |
+| 00 02 | 0000 bbbb |  |
+| 00 03 | 0000 cccc |  |
+| 00 04 | 0000 dddd | TARGET (0 - 1468) |
+| | | *2 |
+|# 00 05 | 0000 aaaa |  |
+| 00 06 | 0000 bbbb |  |
+| 00 07 | 0000 cccc |  |
+| 00 08 | 0000 dddd | TARGET MIN (0 - 65535) |
+| | | (0 - 127) x 127 |
+|# 00 09 | 0000 aaaa |  |
+| 00 0A | 0000 bbbb |  |
+| 00 0B | 0000 cccc |  |
+| 00 0C | 0000 dddd | TARGET MAX (0 - 65535) |
+| | | (0 - 127) x 127 |
+| 00 0D | 0aaa aaaa | SOURCE (0 - 84) |
+| | | NUM1(DOWN on GT-1000CORE)(*), |
+| | | NUM2(UP on GT-1000CORE)(*), NUM3(*), NUM4(*), |
+| | | NUM5(*), CUR NUM(*), BANKDOWN(*), BANKUP(*), CTL1, |
+| | | CTL2, CTL3, CTL4, CTL5, CTL6(*), CTL7(*), |
+| | | EXP1 SW(*), EXP1, EXP2, EXP3(*), INT PEDAL, |
+| | | WAVE PEDAL, INPUT, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 0E | 0000 000a | MODE (0 - 1) |
+| | | TOGGLE, MOMENT |
+| 00 0F | 0aaa aaaa | WAVE RATE (0 - 118) |
+| | | 0 - 100, DoubleWholeNote, DottedWholeNote, |
+| | | WholeNote, DottedHalfNote, TripletWholeNote, |
+| | | HalfNote, DottedQuarterNote, TripletHalfNote, |
+| | | QuarterNote, Dotted8thNote, TripletQuarterNote, |
+| | | 8thNote, Dotted16thNote, Triplet8thNote, 16thNote, |
+| | | Dotted32ndNote, Triplet16thNote, 32ndNote |
+| 00 10 | 0000 00aa | WAVEFORM (0 - 2) |
+| | | SAW, TRI, SINE |
+| 00 11 | 0aaa aaaa | INT PDL TRIGGER (0 - 84) |
+| | | PATCH CHANGE, EXP1 PDL-LOW, EXP1 PDL-MID, |
+| | | EXP1 PDL-HIGH, EXP1 SW(*), |
+| | | NUM1(DOWN on GT-1000CORE)(*), |
+| | | NUM2(UP on GT-1000CORE)(*), NUM3(*), NUM4(*), |
+| | | NUM5(*), CUR NUM(*), EXP2, EXP3(*), CTL1, CTL2, |
+| | | CTL3, CTL4, CTL5, CTL6(*), CTL7(*), BANKDOWN(*), |
+| | | BANKUP(*), CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 12 | 0aaa aaaa | INT PDL TIME (0 - 100) |
+| 00 13 | 0000 00aa | INT PDL CURVE (0 - 2) |
+| | | LINEAR, SLOW RISE, FAST RISE |
+|# 00 14 | 0000 aaaa |  |
+| 00 15 | 0000 bbbb |  |
+| 00 16 | 0000 cccc |  |
+| 00 17 | 0000 dddd | ACT RANGE LO (0 - 16382) |
+| | | (0 - 126) x 127 |
+|# 00 18 | 0000 aaaa |  |
+| 00 19 | 0000 bbbb |  |
+| 00 1A | 0000 cccc |  |
+| 00 1B | 0000 dddd | ACT RANGE HI (1 - 16383) |
+| | | (1 - 127) x 127 |
+| 00 1C | 000a aaaa | MIDI CH (0 - 16) |
+| | | SYSTEM, 1 - 16 |
+| 00 1D | 0aaa aaaa | MIDI CC# (0 - 127) |
+|# 00 1E | 0000 aaaa |  |
+| 00 1F | 0000 bbbb |  |
+| 00 20 | 0000 cccc |  |
+| 00 21 | 0000 dddd | MIDI CC VALUE MIN (0 - 16383) |
+| | | (0 - 127) x 127 |
+|# 00 22 | 0000 aaaa |  |
+| 00 23 | 0000 bbbb |  |
+| 00 24 | 0000 cccc |  |
+| 00 25 | 0000 dddd | MIDI CC VALUE MAX (0 - 16383) |
+| | | (0 - 127) x 127 |
+| 00 26 | 0000 0000 | N/A(fixed value) (0) |
+| 00 27 | 0aaa aaaa | MIDI PC# (0 - 127) |
+| | | 1 - 128 |
+|# 00 28 | 0000 aaaa |  |
+| 00 29 | 0000 bbbb | MIDI BANK MSB (0 - 128) |
+| | | OFF, 0 - 127 |
+|# 00 2A | 0000 aaaa |  |
+| 00 2B | 0000 bbbb | MIDI BANK LSB (0 - 128) |
+| | | OFF, 0 - 127 |
+| | | From "SW" to "MIDI BANK LSB" are group parameters. |
+| | | The DT1 to each parameter is temporarily |
+| | | suspended, and the DT1 to the group parameter |
+| | | final address automatically checks the pending |
+| | | parameters, and if there is no problem, the value |
+| | | is set. If the value is incomplete it will not be |
+| | | set. |
+| | | Parameters before set are read out for the RQ1 to |
+| | | pending parameters. Pending values can not be |
+| | | read. |
+| | | The values of all parameters must be set in the |
+| | | above range. If it is out of range, no value will |
+| | | be written. |
+| | | The TARGET MIN and the TARGET MAX must be in the |
+| | | range from the lower limit to the upper limit to |
+| | | the parameter specified by the TARGET. |
+| | | If the TARGET is set to the MIDI CC#, the TARGET |
+| | | MIN and the TARGET MAX must be set from -32768 to |
+| | | 32767. |
+| | | If the TARGET is set to the MIDI PC#, the TARGET |
+| | | MIN and the TARGET MAX must be set from 0 to 1. |
+| | | These are the special rule. |
+| | | In addition, you need to add 32768 to the value |
+| | | set for the TARGET MIN or the TARGET MAX. |
+| | | For example, it the TARGET is set to COMP:SUSTAIN |
+| | | and you set the TARGET MIN to 0 and the TARGET MAX |
+| | | to 100, you must set (0 + 32768) = 32768 for the |
+| | | TARGET MIN and (100 + 32768) = 32868 for the |
+| | | TARGET MAX. |
+| | | The ACT RANGE HI must be set to a value equal to |
+| | | or greater than the ACT RANGE LO. |
+| | | The MIDI BANK LSB must be set to OFF, if the MIDI |
+| | | BANK MSB is set to OFF. |
+| 00 00 00 2C |Total Size |

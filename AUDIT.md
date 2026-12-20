@@ -1,0 +1,137 @@
+# AUDIT — GT-1000 Connector
+
+Built and audited in one working session on 2026-12-20. Full passes were repeated until a
+whole pass found nothing new. v1: 92 automated tests. v2: 132 tests, run on Python 3.11, 3.12
+and 3.13. Run them with `python3 -m unittest discover -s tests` (needs `gcc` for the stand-in
+MIDI library). The first part of this file describes v1; the v2 log follows it.
+
+## What could not be tested here
+
+The build environment is Linux with no Mac and no GT-1000. So:
+
+- Apple's real CoreMIDI was not exercised. The ctypes calls were run against a compiled
+  stand-in library that has the same function names and argument types as Apple's headers.
+- No real GT-1000 was exercised. The tests use a simulated GT that follows BOSS's MIDI
+  Implementation document.
+
+The first run on a real Mac with a real GT is therefore the hardware test. The first tools to
+run (`gt_status`, `gt_read_current_patch`, `gt_list_patches`) only read.
+
+## Test areas
+
+| Area | What was checked |
+|---|---|
+| Messages (9 tests) | Checksums against captured GT traffic; 3,000 random write messages round-trip, and any single corrupted byte is rejected; 20,000 garbage messages never crash the parser; split/interleaved incoming data reassembles exactly; runaway messages are dropped |
+| Values and memory map (12 tests) | All 47 table sizes equal BOSS's printed "Total Size"; every value of every settable setting (30,000+) converts to its on-screen form and back; 28 hostile values against every setting; block layout has no overlaps and covers every editable setting; addresses match BOSS's address map and the addresses already proven on a real GT-1000CORE |
+| Tools (38 tests) | Every block read; all 34 FX types on FX1-3; every settable setting written at min and max through the tool (1,500+ writes, exact address and bytes checked); effect on/off on every block; full 250-patch backup in rounds, compared byte for byte; backup resume after unplug; two-step save (writes only inside the target slot, single-use code, expiry, refused when either patch changed); GT unplugged, silent, bad checksums, ignored writes, look-alike device, impossible values; full-size GT-1000 with FX4 |
+| Claude Desktop connection (6 tests) | Handshake, tool list, 23 hostile messages, 3,000 random messages, oversized lines, real separate process with a planted module beside it |
+| macOS MIDI code (10 tests) | Packet layouts for Intel and Apple silicon (2,000 random lists each); connect/read/write/close through the stand-in library; garbage and flood from the callback; 200 reconnect cycles leave nothing open |
+| Installer (11 tests) | Fresh install; other settings preserved and backed up; second run changes nothing; damaged settings left alone; backups survive updates; broken or incomplete program not registered; linked destination refused; odd characters in paths; launcher end to end |
+| Attack payloads and stress (6 tests) | 44 payloads + 13 structured values into every argument of every tool (800+ calls); payload patch names coming from the GT; hostile files in the backup folder; writes outside the data folder refused; log capped and control characters stripped; 300-cycle session with flat memory, no leftover codes, threads or queued data |
+
+## Security review
+
+Places data enters, and what guards each:
+
+- **Tool arguments**: unknown arguments refused; block and setting names matched against fixed
+  lists; values validated against the setting's range or choices; NaN/Infinity, wrong types and
+  over-long text refused; slot must be U001-U250; backup names must match the program's own
+  date-time pattern and be a real (non-link) folder.
+- **Messages from Claude Desktop**: 1 MB limit, depth limit, NaN/Infinity refused, batches
+  refused, replies ASCII-only. stdout carries protocol only.
+- **Data from the GT**: checksum, device ID and model checked; names reduced to printable
+  ASCII; out-of-range values shown as such; queue capped.
+- **Files on disk** (backup progress file, Claude Desktop settings): parsed defensively;
+  damaged files are reported, never half-used or overwritten.
+- **Environment**: started with `python3 -I` so environment variables and nearby files can't
+  inject modules.
+- No `eval`, `exec`, shell commands, network access or pickles in the program. The installer
+  starts one subprocess (the program itself) with an argument list, no shell.
+- Data folder mode 700, files 600, atomic writes.
+
+Not applicable to this program: browser UI tests, screenshots at several widths, HTTP server
+hardening. It has no screens and opens no network port.
+
+## Problems found and fixed
+
+1. Typed values ignored minus signs when matched to choices ("50" could match "-50").
+2. EQ had two settings named LEVEL; the second is now GRAPHIC LEVEL, and the build refuses duplicate names.
+3. Setting names containing a colon didn't match when typed with a space.
+4. An FX block's type and an effect's own TYPE setting shared a name; the block's is now FX TYPE.
+5. An invalid value from the GT surfaced as a raw internal error; now shown as "(unreadable)".
+6. A damaged backup progress file had its contents echoed in an error message.
+7. The "no such setting" error didn't say which settings exist; it now lists them.
+8. A save interrupted partway claimed nothing had changed; it now says the slot may be mixed and names the backup file.
+9. Backup resume could re-read patches already copied.
+10. Added the newer connection-format version to the accepted list.
+11. Build check used a compile call that fails on newer Python; replaced.
+
+## Sources checked against
+
+- BOSS "GT-1000 / GT-1000CORE MIDI Implementation" (GT-1000 ver.4.02 / GT-1000CORE ver.2.02):
+  message formats, address map, every table's Total Size.
+- pygt1000 (MIT): transcribed parameter tables, captured message examples.
+- Apple MIDIServices.h: function signatures and packet layout.
+
+---
+
+# v2 running log (2026-12-20)
+
+Kept as the work happens. Items are the 17 from the "what was missed" list, done in order.
+
+- 14:07 Answers from the owner: no screens (item 6 settled: background program stays); MIT license (item 14); copyright name: GitHub username.
+- 14:10 Item 16 checked against the MCP site: 2025-11-25 is a real protocol version. A newer 2026-07-28 revision exists; its clients probe stdio servers with `server/discover` and fall back to `initialize` when that is unknown. Test added.
+- 14:12 Item 11: Assign table (21 settings, 0x2C bytes) taken from BOSS's document via a summarising reader, so it is less certain than the other tables. TARGET stays a number: the 1,469-entry target list could not be extracted exactly. Direct download of the PDF is blocked in the build environment.
+- 14:20 Items 1, 2, 4, 9, 10, 11, 12, 15 written: call lock + TONE STUDIO check; gt_hardware_check; pedal-position bytes ignored when deciding whether a patch changed; gt_select_patch; gt_restore_patch; gt_set_chain + assign1-16 blocks; preset names; backup time measured.
+- 14:20 The owner attached BOSS's PDF. Direct comparison showed the pygt1000 tables used in v1 were OLDER than BOSS's current document. Differences found: 32 preamp types (v1 had 23), 40 speaker types (30), 9 mic types (5), different CTL/NUM function lists (v1's list would have named the wrong function), EXP function list, model-only markers. **All 50 tables are now generated from BOSS's PDF text** (tools/pdf_to_tbl.py), and build_spec refuses a table unless its rows add up to BOSS's printed Total Size.
+- 14:30 From the PDF: an assign's settings are "group parameters" (must be sent together) and TARGET MIN/MAX carry a +32768 offset. v2's first assign code wrote one setting at a time, which a real GT would have ignored. Rewritten: every assign change sends the whole 44-byte assign in one message; gt_set_assign added; BOSS's own example (100 -> 32868) is a test.
+- 14:32 Assign target list parsed from the PDF: 1,440 named targets, numbers 0-1468, 29 reserved numbers (refused). Chain element list in the PDF matches the one used.
+- 14:35 Open gap recorded: BOSS's table "PatchMstDelay2" (master delay FILTER, TIMEx2, DELAY PHASE, FBK PHASE) has no address in any map of the document. gt_hardware_check probes the "(Reserved)" places and reports which answer.
+- 14:36 Block sizes re-checked against the PDF itself (not a summary): PatchStompBox 0x68, PatchStompBox2 0x11, PatchStompBox3 0x25, PatchLed 0x20, PatchEfct2 0x07. All match the layout.
+- 14:40 Review pass after the three-version run found: (a) gt_hardware_check could wait minutes on a GT that stops answering, now stops a section after 5 silent blocks in a row; (b) gt_list_patches was described as changing nothing although it can switch editor mode on and off for presets, description corrected; (c) table text from the PDF is now checked for plain characters at build time.
+- 14:45 Python: full suite passes on 3.11, 3.12, 3.13. 3.8, 3.9, 3.10 are not available in the build environment; they are covered by a syntax check only (item 5, partly done).
+
+## The 17 items
+
+| # | Item | Result |
+|---|---|---|
+| 1 | Two copies at once | Done: lock around every tool call (tested with real separate processes); edits refused while BOSS TONE STUDIO for GT-1000 is open |
+| 2 | Never run on real hardware | Cannot be done here. gt_hardware_check added to test every block on the real unit, read-only |
+| 3 | May not show up in this chat | Cannot be checked until installed |
+| 4 | Pedal movement blocks a save | Done: pedal-position bytes are ignored when deciding whether the patch changed; neighbouring bytes still count |
+| 5 | Older Python versions | Partly: 3.11 and 3.12 now run the full suite; 3.8-3.10 syntax-checked only |
+| 6 | Program shape (no screens) | Asked; owner chose no screens |
+| 7 | Line-by-line requirements check | Done, below |
+| 8 | Running audit log | Done: this log |
+| 9 | Switch patches | Done: gt_select_patch |
+| 10 | Restore | Done: gt_restore_patch, two steps, every backup file fully validated |
+| 11 | Chain order and assigns | Done: gt_set_chain (one group message), assign1-16 and gt_set_assign (one group message, named targets) |
+| 12 | Preset names | Done: gt_list_patches bank preset; needs confirming on the real unit |
+| 13 | GitHub | Waiting: the repository must be created by the owner; the connection used here is not allowed to create one |
+| 14 | License | Done: MIT, copyright sushiseason |
+| 15 | Backup time was a guess | Done: gt_hardware_check times a real patch read and reports the estimate; each backup round reports time left |
+| 16 | Version number from memory | Checked against the MCP site; test added for the newer probe-and-fall-back behaviour |
+| 17 | Folder location not flagged | Done: installer and README both say the program lives in GT1000-Connector in the home folder |
+
+## Requirements check, line by line (REQUIREMENTS.md)
+
+- Connect to the GT-1000 over USB: built; unproven until run on the Mac (item 2).
+- Research the forum method: done before the build.
+- Custom program engineered for Mac: CoreMIDI through Python's standard library, macOS paths, double-click installer. Met.
+- Talk through it while doing it: updates sent at each step. Met.
+- Keep going when asked for an update: met since it was said.
+- Public GitHub when ready: NOT met yet (item 13).
+- Do all 17 in priority order, ask where needed: done in order; two questions asked; items 2, 3, 13 need the owner; item 5 partly.
+- This is a GT-1000CORE: CORE is the default in tests; CORE numbering; FX4 off; full-size-only settings hidden; CORE-only settings shown. Met.
+- PopSquiz-level audit in one session, no untested version: v1 and v2 each passed full passes before a zip was built. Browser and server steps do not apply (no screens, no network port).
+- Don't add unasked features: v2 additions are the items the owner approved, plus gt_set_assign and mix_levels (needed for assigns to work at all, and for BOSS's mixer levels table).
+- Plain wording, no analogies; no usernames, hostnames or IPs in files: build scan passes.
+- No long commands; no browser tools: one double-click installer; no browser.
+
+## Known gaps in v2
+
+- Not run on a Mac or a real GT (first run is the hardware test).
+- Master delay FILTER / TIMEx2 / DELAY PHASE / FBK PHASE: BOSS's document gives no address; not handled.
+- Stompbox links and LED colours are backed up and saved but not editable.
+- If the GT's firmware is older than BOSS's document, the newest types may be refused by the GT.
+- Python 3.8-3.10 untested by running.
