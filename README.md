@@ -7,6 +7,14 @@ Once installed, you can ask Claude things like "what patch am I on", "set delay 
 
 Not made by or affiliated with BOSS or Roland.
 
+## Download
+
+Get the latest zip from the [Releases page](https://github.com/sushiseason/gt1000-connector/releases)
+(under "Assets", the file named `gt1000-connector-vN.zip`).
+
+Tested on a real GT-1000CORE only. The full-size GT-1000 and the GT-1000L use the same BOSS
+document and are handled by the program, but have not been tried on real hardware.
+
 ## What you need
 
 - A Mac with the Claude Desktop app installed and opened at least once.
@@ -117,10 +125,31 @@ saved by this program until `gt_hardware_check` on a real unit shows where they 
 
 ## How it was tested
 
-See `AUDIT.md`. In short: the tests run against a simulated GT that follows BOSS's MIDI
-document, and the macOS MIDI calls run against a stand-in library with Apple's function
-signatures. Neither Apple's real MIDI system nor a real GT-1000 was available in the build
-environment, which is why `gt_hardware_check` exists: run it first on the real unit.
+See `AUDIT.md`. In short:
+
+- Every build runs the full test suite (146 tests) on Python 3.11, 3.12 and 3.13. The tests run
+  against a simulated GT that follows BOSS's MIDI document, and the macOS MIDI calls run against
+  a stand-in library that behaves like Apple's.
+- Since v6 it has also been used on a real GT-1000CORE from an Apple-silicon Mac: status, the
+  hardware check, reading patches and patch names, backups of all 250 user patches, changing
+  settings, selecting patches, saving to user slots, and a power cycle afterwards. Each problem
+  found there was fixed and the simulated GT was changed to behave the same way, so the tests
+  catch it from then on.
+- Not yet tried on real hardware: the full-size GT-1000 and GT-1000L, changing the effect chain,
+  assigns, and restoring from a backup.
+
+Run `gt_hardware_check` first on your own unit; it changes nothing.
+
+## Known limits
+
+- An edit acts on whatever patch is playing. If you change patches on the GT by foot while Claude
+  is editing, the edit lands on the new patch (unsaved). Saves are protected: a save is refused if
+  the patch changed after it was prepared.
+- Stompbox, LED colour and system settings can't be changed yet.
+- Master delay TIME: BOSS's document lists values up to 4018, but a real unit stores the note
+  values at 2001-2018. Only 1-2000ms and the note values are offered.
+- Four master delay settings (FILTER, TIMEx2, DELAY PHASE, FBK PHASE) have no address in BOSS's
+  document and can't be changed.
 
 The program lives in `GT1000-Connector` in your home folder after installing (not in the folder
 you unzipped). The unzipped folder can be deleted afterwards.

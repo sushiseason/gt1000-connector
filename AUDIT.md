@@ -214,3 +214,5 @@ Found on the real GT and fixed:
 Noted, not a fault: with TEMPO HOLD on, the GT keeps the current tempo across patch changes, so a patch's BPM can read differently after a change; BPM is now set explicitly before saving.
 
 Not confirmed: whether the saved patches survive a power cycle (they read back correctly from user memory twice, minutes apart, but the unit was not switched off).
+
+Real-use finding (2026-12-20, not a code change): while patches were being edited from the chat, the patch was changed by foot on the GT. Edits then landed on the newly selected patch (unsaved), and one save was correctly refused by the "selected patch changed after the confirm code was made" check. Nothing wrong was written. Edits have no such check: they act on whatever patch is playing.
