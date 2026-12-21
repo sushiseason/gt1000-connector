@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Installs the GT-1000 Connector for Claude Desktop on this Mac.
+"""Installs the GT-1000 MCP for Claude Desktop on this Mac.
 
 What it does, in order:
- 1. Copies the program into a folder called GT1000-Connector in your home folder
+ 1. Copies the program into a folder called GT1000-MCP in your home folder
     (your backups in its data folder are never touched).
  2. Adds one entry named "gt1000" to Claude Desktop's settings file, after
     saving a copy of that file next to it.
@@ -18,7 +18,8 @@ import subprocess
 import sys
 
 ENTRY_NAME = "gt1000"
-DEST_NAME = "GT1000-Connector"
+DEST_NAME = "GT1000-MCP"
+OLD_DEST_NAME = "GT1000-Connector"   # name used up to v8
 COPY_ITEMS = ["server", "tools", "specs", "LICENSES", "LICENSE", "README.md", "Install.command"]
 MAX_CONFIG_BYTES = 5 * 1024 * 1024
 
@@ -57,6 +58,21 @@ def copy_program(src_root, dest):
     cmd = os.path.join(dest, "Install.command")
     if os.path.exists(cmd):
         os.chmod(cmd, os.stat(cmd).st_mode | stat.S_IXUSR)
+
+
+def move_old_install(home, dest):
+    """Up to v8 the program lived in GT1000-Connector. Move that folder, backups and all, to the
+    new name so nothing is left behind. Never merges two folders."""
+    old = os.path.join(home, OLD_DEST_NAME)
+    if not os.path.lexists(old):
+        return ""
+    if os.path.islink(old) or not os.path.isdir(old):
+        raise InstallError("%s exists but isn't a normal folder. Move it and run Install again." % old)
+    if os.path.lexists(dest):
+        return ("Note: both %s and %s are in your home folder. The older %s was left as it is; "
+                "any backups in it are in its data folder." % (OLD_DEST_NAME, DEST_NAME, OLD_DEST_NAME))
+    os.rename(old, dest)
+    return "Moved your existing %s folder (with its backups) to the new name %s." % (OLD_DEST_NAME, DEST_NAME)
 
 
 def load_config(path):
@@ -155,6 +171,13 @@ def main(home=None, src_root=None, python=None, out=say):
         raise InstallError("Claude Desktop doesn't look installed on this Mac (its settings folder "
                            "is missing). Install and open Claude Desktop once, then run Install again.")
     dest = os.path.join(home, DEST_NAME)
+    if os.path.lexists(os.path.join(home, OLD_DEST_NAME)) and not os.path.lexists(dest):
+        # Check the new program starts before moving the old install, so a broken download
+        # never leaves Claude Desktop pointing at a folder that has moved.
+        self_test(python, os.path.join(src_root, "server", "run.py"))
+    note = move_old_install(home, dest)
+    if note:
+        out(note)
     out("Step 1 of 3: copying the program into the %s folder in your home folder..." % DEST_NAME)
     copy_program(src_root, dest)
     run_py = os.path.join(dest, "server", "run.py")

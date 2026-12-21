@@ -125,6 +125,9 @@ class TestToolsBusyAndStudio(Base):
         cases = {"": False, "123 /Applications/BOSS/GT-1000/BOSS TONE STUDIO for GT-1000.app/Contents/MacOS/BOSS TONE STUDIO for GT-1000": True,
                  "55 /Applications/BOSS TONE STUDIO for KATANA.app/x": False,
                  "9 python3 -I /x/GT1000-Connector/server/run.py TONE STUDIO": False,
+                 "9 /opt/homebrew/bin/python3 -I /opt/x/GT1000-MCP/server/run.py": False,
+                 "9 python3 -I /tmp/gt1000-mcp-v9/server/run.py": False,
+                 "9 python3 /somewhere/gt1000/server/run.py": False,
                  "77 BOSS TONE STUDIO for GT1000": True, "garbage\n\x00\xff": False}
         for out, want in cases.items():
             self.assertEqual(procs.StudioCheck(run=lambda o=out: o)(), want, out)

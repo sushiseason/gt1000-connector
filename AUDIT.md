@@ -216,3 +216,18 @@ Noted, not a fault: with TEMPO HOLD on, the GT keeps the current tempo across pa
 Not confirmed: whether the saved patches survive a power cycle (they read back correctly from user memory twice, minutes apart, but the unit was not switched off).
 
 Real-use finding (2026-12-20, not a code change): while patches were being edited from the chat, the patch was changed by foot on the GT. Edits then landed on the newly selected patch (unsaved), and one save was correctly refused by the "selected patch changed after the confirm code was made" check. Nothing wrong was written. Edits have no such check: they act on whatever patch is playing.
+
+---
+
+# v9 log (2026-12-20): renamed to GT-1000 MCP
+
+Asked for: a better name, applied to the whole program. Chosen: GT-1000 MCP.
+
+Changed: README, launcher and installer text, installed folder (GT1000-MCP), log file (gt1000-mcp.log), MCP server name (gt1000-mcp), macOS MIDI client name, zip name (gt1000-mcp-vN.zip), GitHub repository name.
+Kept on purpose: the Claude Desktop entry name "gt1000" (the tools keep their names), and the backup file format id "gt1000-connector-backup-1" (existing backups must still load).
+
+Found while renaming: the TONE STUDIO check treated any process line containing "gt1000" as BOSS TONE STUDIO, except lines containing "connector". The new folder name contains "gt1000", so the program would have taken itself for TONE STUDIO and refused every write. The check now ignores lines for GT1000-MCP, GT1000-Connector or any .../server/run.py, with tests for each.
+
+Installer: an existing GT1000-Connector folder is moved (not copied) to GT1000-MCP, backups included. Before moving, the new program is started once from the download; if it doesn't answer, nothing is moved and the settings file is not touched. If both folders exist, nothing is merged and the old one is left in place with a note. Four new tests.
+
+Tests: 150, on Python 3.11, 3.12 and 3.13.

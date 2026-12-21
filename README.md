@@ -1,6 +1,7 @@
-# GT-1000 Connector
+# GT-1000 MCP
 
 Lets Claude (in the Claude Desktop app on a Mac) talk to a BOSS GT-1000 or GT-1000CORE over USB.
+It is an MCP server: MCP is the system Claude Desktop uses to add tools like this one.
 
 Once installed, you can ask Claude things like "what patch am I on", "set delay 1 to 350ms",
 "turn the reverb off", "back up my user patches" or "save this to U005".
@@ -9,8 +10,8 @@ Not made by or affiliated with BOSS or Roland.
 
 ## Download
 
-Get the latest zip from the [Releases page](https://github.com/sushiseason/gt1000-connector/releases)
-(under "Assets", the file named `gt1000-connector-vN.zip`).
+Get the latest zip from the [Releases page](https://github.com/sushiseason/gt1000-mcp/releases)
+(under "Assets", the file named `gt1000-mcp-vN.zip`).
 
 Tested on a real GT-1000CORE only. The full-size GT-1000 and the GT-1000L use the same BOSS
 document and are handled by the program, but have not been tried on real hardware.
@@ -33,15 +34,18 @@ Nothing else gets installed. The program uses only what comes with Python and ma
 
 The installer does three things:
 
-1. Copies the program into a folder named `GT1000-Connector` in your home folder.
+1. Copies the program into a folder named `GT1000-MCP` in your home folder.
 2. Starts it once to check it runs and looks for the GT.
 3. Adds one entry named `gt1000` to Claude Desktop's settings file. It saves a copy of that
    file first, next to it, with `.before-gt1000` on the end of the name.
 
 To update later, run the new version's `Install.command` the same way. Your backups are kept.
 
+Up to v8 this program was called GT-1000 Connector and lived in a folder named
+`GT1000-Connector`. Installing v9 or later moves that folder, backups included, to `GT1000-MCP`.
+
 To remove it: open Claude Desktop > Settings > Developer > Edit Config, delete the `gt1000`
-entry, and delete the `GT1000-Connector` folder (move the `data` folder somewhere first if you
+entry, and delete the `GT1000-MCP` folder (move the `data` folder somewhere first if you
 want to keep your backups).
 
 ## What Claude can do with it
@@ -96,7 +100,7 @@ saved by this program until `gt_hardware_check` on a real unit shows where they 
 
 ## Where your backups are
 
-`GT1000-Connector` > `data` > `backups` in your home folder.
+`GT1000-MCP` > `data` > `backups` in your home folder.
 
 - A full backup is a folder named by date and time with one file per user patch.
 - Each save or restore also leaves a file named `before-save-U005-(date)-(time).json` (or
@@ -121,7 +125,7 @@ saved by this program until `gt_hardware_check` on a real unit shows where they 
 - **Preset names don't list**: some units only give the preset name list in "editor mode". The
   program switches that on briefly and off again. If the GT still doesn't answer, preset names
   aren't available over USB on that unit.
-- There is a log at `GT1000-Connector` > `data` > `logs` > `connector.log`.
+- There is a log at `GT1000-MCP` > `data` > `logs` > `gt1000-mcp.log`.
 
 ## How it was tested
 
@@ -151,7 +155,7 @@ Run `gt_hardware_check` first on your own unit; it changes nothing.
 - Four master delay settings (FILTER, TIMEx2, DELAY PHASE, FBK PHASE) have no address in BOSS's
   document and can't be changed.
 
-The program lives in `GT1000-Connector` in your home folder after installing (not in the folder
+The program lives in `GT1000-MCP` in your home folder after installing (not in the folder
 you unzipped). The unzipped folder can be deleted afterwards.
 
 ## Sources

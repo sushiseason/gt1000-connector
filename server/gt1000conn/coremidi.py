@@ -204,7 +204,7 @@ class MidiPort(object):
         # Keep a reference so Python never frees the callback CoreMIDI holds
         self._cb = self.api.ReadProc(self._on_packets)
         cm = self.api.cm
-        name = self.api.cfstr("GT-1000 Connector")
+        name = self.api.cfstr("GT-1000 MCP")
         try:
             if cm.MIDIClientCreate(name, None, None, ctypes.byref(self._client)) != 0:
                 raise MidiError("macOS wouldn't open a MIDI connection.")

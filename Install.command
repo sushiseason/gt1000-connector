@@ -1,5 +1,5 @@
 #!/bin/bash
-# GT-1000 Connector installer. Double-click this file.
+# GT-1000 MCP installer. Double-click this file.
 cd "$(dirname "$0")" || exit 1
 
 finish() {

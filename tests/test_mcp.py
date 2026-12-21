@@ -23,7 +23,7 @@ class TestMcp(Base):
     def test_handshake_and_list(self):
         r = self.send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "x", "version": "1"}}})[0]
         self.assertEqual(r["result"]["protocolVersion"], "2025-06-18")
-        self.assertEqual(r["result"]["serverInfo"]["name"], "gt1000-connector")
+        self.assertEqual(r["result"]["serverInfo"]["name"], "gt1000-mcp")
         self.assertEqual(self.send({"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"protocolVersion": "1999-01-01"}})[0]["result"]["protocolVersion"], mcp.PROTOCOL_VERSIONS[0])
         self.assertEqual(self.send({"jsonrpc": "2.0", "method": "notifications/initialized"}), [])
         self.assertTrue(self.srv.initialized)
@@ -109,7 +109,7 @@ class TestMcp(Base):
         from gt1000conn import spec
         for addr, data in self.gt.writes:
             self.assertTrue(any(spec.TEMP_BASE[a] <= addr < spec.TEMP_BASE[a] + spec.USER_STRIDE for a in (1, 2, 3)))
-        log = os.path.join(self.tmp, "data", "logs", "connector.log")
+        log = os.path.join(self.tmp, "data", "logs", "gt1000-mcp.log")
         if os.path.exists(log):
             with open(log) as f:
                 self.assertNotIn("internal error", f.read())

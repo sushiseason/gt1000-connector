@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Starts the GT-1000 Connector. Claude Desktop runs this file.
+"""Starts the GT-1000 MCP. Claude Desktop runs this file.
 
 It speaks MCP on stdin/stdout, so it is not meant to be run by hand.
 """
@@ -12,7 +12,7 @@ sys.path.insert(0, HERE)
 
 def main():
     if sys.version_info < (3, 8):
-        sys.stderr.write("GT-1000 Connector needs Python 3.8 or newer.\n")
+        sys.stderr.write("GT-1000 MCP needs Python 3.8 or newer.\n")
         return 1
     out = sys.stdout.buffer
     sys.stdout = sys.stderr          # stray prints can never corrupt the protocol

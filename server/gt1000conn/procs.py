@@ -8,6 +8,15 @@ PGREP = "/usr/bin/pgrep"
 CACHE_SECONDS = 3
 
 
+def _is_studio(line):
+    """A process line that looks like BOSS TONE STUDIO for the GT-1000, and isn't this program
+    (its folder, GT1000-MCP or the older GT1000-Connector, also contains "gt1000")."""
+    low = line.lower()
+    if "gt-1000" not in low and "gt1000" not in low:
+        return False
+    return not ("gt1000-mcp" in low or "gt1000-connector" in low or "/server/run.py" in low)
+
+
 class StudioCheck(object):
     def __init__(self, run=None, clock=time.monotonic):
         self._run = run or self._pgrep
@@ -32,8 +41,6 @@ class StudioCheck(object):
                 out = self._run()
             except Exception:
                 out = ""
-            self._value = any(("gt-1000" in line.lower() or "gt1000" in line.lower())
-                              and "connector" not in line.lower()
-                              for line in str(out).splitlines())
+            self._value = any(_is_studio(line) for line in str(out).splitlines())
             self._at = now
         return self._value

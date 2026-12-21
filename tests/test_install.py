@@ -29,7 +29,7 @@ class TestInstall(unittest.TestCase):
 
     def test_fresh_install(self):
         self.assertEqual(self.run_install(), 0)
-        dest = os.path.join(self.home, "GT1000-Connector")
+        dest = os.path.join(self.home, "GT1000-MCP")
         cfg = self.read_cfg()
         e = cfg["mcpServers"]["gt1000"]
         self.assertEqual(e, {"command": sys.executable, "args": ["-I", os.path.join(dest, "server", "run.py")]})
@@ -60,7 +60,7 @@ class TestInstall(unittest.TestCase):
 
     def test_second_run_changes_nothing_and_keeps_backups(self):
         self.run_install()
-        dest = os.path.join(self.home, "GT1000-Connector")
+        dest = os.path.join(self.home, "GT1000-MCP")
         os.makedirs(os.path.join(dest, "data", "backups", "20260101-000000"))
         with open(os.path.join(dest, "data", "backups", "20260101-000000", "U001.json"), "w") as f:
             f.write("{}")
@@ -94,18 +94,81 @@ class TestInstall(unittest.TestCase):
         with self.assertRaises(install.InstallError) as cm:
             self.run_install()
         self.assertIn("Claude Desktop", str(cm.exception))
-        self.assertFalse(os.path.exists(os.path.join(self.home, "GT1000-Connector")))
+        self.assertFalse(os.path.exists(os.path.join(self.home, "GT1000-MCP")))
 
     def test_destination_is_a_link(self):
         target = tempfile.mkdtemp()
         try:
-            os.symlink(target, os.path.join(self.home, "GT1000-Connector"))
+            os.symlink(target, os.path.join(self.home, "GT1000-MCP"))
             with self.assertRaises(install.InstallError):
                 self.run_install()
             self.assertEqual(os.listdir(target), [])
             self.assertFalse(os.path.exists(self.cfg))
         finally:
             shutil.rmtree(target)
+
+    def _old_install(self):
+        """An install made by v8 or earlier: GT1000-Connector with backups, registered."""
+        old = os.path.join(self.home, "GT1000-Connector")
+        for item in install.COPY_ITEMS:
+            s = os.path.join(ROOT, item)
+            (shutil.copytree if os.path.isdir(s) else shutil.copy2)(s, os.path.join(old, item))
+        b = os.path.join(old, "data", "backups", "20261220-154349")
+        os.makedirs(b)
+        with open(os.path.join(b, "U001.json"), "w") as f:
+            f.write('{"name": "Swell"}')
+        with open(os.path.join(old, "data", "backups", "before-save-U006-20261220-155354.json"), "w") as f:
+            f.write("{}")
+        with open(self.cfg, "w") as f:
+            json.dump({"mcpServers": {"gt1000": {"command": sys.executable, "args": ["-I", os.path.join(old, "server", "run.py")]}}}, f)
+        return old
+
+    def test_moves_old_install_with_backups(self):
+        old = self._old_install()
+        self.run_install()
+        new = os.path.join(self.home, "GT1000-MCP")
+        self.assertFalse(os.path.exists(old))
+        with open(os.path.join(new, "data", "backups", "20261220-154349", "U001.json")) as f:
+            self.assertEqual(f.read(), '{"name": "Swell"}')
+        self.assertTrue(os.path.exists(os.path.join(new, "data", "backups", "before-save-U006-20261220-155354.json")))
+        self.assertEqual(self.read_cfg()["mcpServers"]["gt1000"]["args"], ["-I", os.path.join(new, "server", "run.py")])
+        self.assertIn("Moved your existing GT1000-Connector folder", "\n".join(self.lines))
+
+    def test_both_folders_never_merged(self):
+        old = self._old_install()
+        self.run_install()                       # moves it
+        old = self._old_install()                # an old folder appears again
+        self.lines = []
+        self.run_install()
+        self.assertTrue(os.path.exists(os.path.join(old, "data", "backups", "20261220-154349", "U001.json")))
+        self.assertIn("both GT1000-Connector and GT1000-MCP", "\n".join(self.lines))
+
+    def test_old_install_not_moved_if_new_program_is_broken(self):
+        old = self._old_install()
+        before = self.raw()
+        src = tempfile.mkdtemp()
+        try:
+            for item in install.COPY_ITEMS:
+                s = os.path.join(ROOT, item)
+                (shutil.copytree if os.path.isdir(s) else shutil.copy2)(s, os.path.join(src, item))
+            with open(os.path.join(src, "server", "run.py"), "w") as f:
+                f.write("raise SystemExit(3)\n")
+            with self.assertRaises(install.InstallError):
+                self.run_install(src=src)
+            self.assertTrue(os.path.exists(os.path.join(old, "data", "backups", "20261220-154349", "U001.json")))
+            self.assertFalse(os.path.exists(os.path.join(self.home, "GT1000-MCP")))
+            self.assertEqual(self.raw(), before)
+        finally:
+            shutil.rmtree(src)
+
+    def test_old_name_that_is_not_a_folder(self):
+        for make in (lambda p: open(p, "w").close(), lambda p: os.symlink(tempfile.gettempdir(), p)):
+            p = os.path.join(self.home, "GT1000-Connector")
+            make(p)
+            with self.assertRaises(install.InstallError):
+                self.run_install()
+            self.assertFalse(os.path.exists(os.path.join(self.home, "GT1000-MCP")))
+            os.unlink(p)
 
     def test_broken_program_is_not_registered(self):
         src = tempfile.mkdtemp()

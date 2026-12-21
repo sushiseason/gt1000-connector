@@ -74,7 +74,7 @@ class Storage(object):
             path = os.path.join(self.backups, name)
             if os.path.isfile(path) and not os.path.islink(path):
                 return path, False
-        raise ValueError("No backup with that name. Backups are in the GT1000-Connector folder > data > backups.")
+        raise ValueError("No backup with that name. Backups are in the GT1000-MCP folder > data > backups.")
 
     def save_backup_path(self, kind, slot_label):
         if kind not in ("save", "restore"):
@@ -94,7 +94,7 @@ class Storage(object):
     # ----------------------------------------------------------------- log
     def log(self, *parts):
         line = time.strftime("%Y-%m-%d %H:%M:%S ") + " ".join(_clean(p) for p in parts) + "\n"
-        path = os.path.join(self.logs, "connector.log")
+        path = os.path.join(self.logs, "gt1000-mcp.log")
         try:
             if os.path.exists(path) and os.path.getsize(path) > LOG_LIMIT:
                 os.replace(path, path + ".1")

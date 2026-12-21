@@ -18,7 +18,7 @@ LOAD_TRIES = 15               # looks at the playing patch after a patch change
 LOAD_GAP = 0.1                # seconds between those looks
 TOKEN_LIFETIME = 600          # seconds a confirmation code stays valid
 BACKUP_ROUND_SECONDS = 25     # one backup call works this long, then reports progress
-FORMAT = "gt1000-connector-backup-1"
+FORMAT = "gt1000-connector-backup-1"   # kept from the old name so existing backups still load
 MAX_BACKUP_FILE = 2 * 1024 * 1024
 
 SUMMARY_BLOCKS = ["comp", "dist1", "dist2", "preamp1", "preamp2", "ns1", "ns2",
@@ -144,7 +144,7 @@ STUDIO_NOTE = ("\n\nNote: BOSS TONE STUDIO is open. Reading still works, but clo
 THRU_REFUSAL = ("The GT's USB IN THRU setting is %s. With that setting the GT sends back over USB "
                 "everything it receives, so a change can't be checked reliably. On the GT go to MENU > "
                 "MIDI > MIDI SETTING, set USB IN THRU to OFF, then ask again. Nothing was changed.")
-BUSY = ("Another copy of the GT-1000 Connector is using the GT right now. Wait a few seconds and "
+BUSY = ("Another copy of the GT-1000 MCP is using the GT right now. Wait a few seconds and "
         "ask again.")
 
 
@@ -220,7 +220,7 @@ class Tools(object):
         except Exception:
             self.s.log("internal error in", name, traceback.format_exc().replace("\n", " | "))
             self.d.drop()
-            return ("Something went wrong inside the connector. Details were written to its log "
+            return ("Something went wrong inside the program. Details were written to its log "
                     "file (data/logs). Nothing was saved."), True
 
     # -------------------------------------------------------------- helpers
@@ -755,7 +755,7 @@ class Tools(object):
             manifest["completed"] = time.strftime("%Y-%m-%d %H:%M:%S")
             self.s.write_json(manifest_path, manifest)
             return ("Backup %s is complete: all 250 user patches were copied to this Mac "
-                    "(GT1000-Connector folder > data > backups > %s). Nothing on the GT was changed." % (bid, bid))
+                    "(GT1000-MCP folder > data > backups > %s). Nothing on the GT was changed." % (bid, bid))
         took = max(self.clock() - started, 0.001)
         eta = ""
         if copied:

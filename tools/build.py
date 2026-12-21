@@ -11,8 +11,8 @@ import sys
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VERSION = "8"
-NAME = "gt1000-connector-v" + VERSION
+VERSION = "9"
+NAME = "gt1000-mcp-v" + VERSION
 SKIP_DIRS = {"__pycache__", "data", ".git", "dist"}
 HARD = [r"/Users/[A-Za-z]", r"/home/[a-z]+/", r"\b192\.168\.\d+\.\d+", r"\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b",
         r"\b100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b", r"\b([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b",
