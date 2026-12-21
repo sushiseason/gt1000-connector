@@ -11,7 +11,7 @@ import sys
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VERSION = "9"
+VERSION = "11"
 NAME = "gt1000-mcp-v" + VERSION
 SKIP_DIRS = {"__pycache__", "data", ".git", "dist"}
 HARD = [r"/Users/[A-Za-z]", r"/home/[a-z]+/", r"\b192\.168\.\d+\.\d+", r"\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b",
@@ -21,7 +21,7 @@ HARD = [r"/Users/[A-Za-z]", r"/home/[a-z]+/", r"\b192\.168\.\d+\.\d+", r"\b10\.\
 
 def files():
     for d, dirs, fs in os.walk(ROOT):
-        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)
+        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS and not x.startswith("."))
         for f in sorted(fs):
             if f.endswith((".pyc", ".zip", ".so", ".tmp")) or f == ".DS_Store":
                 continue
@@ -37,11 +37,16 @@ def main():
     if subprocess.run([sys.executable, os.path.join(ROOT, "tools", "build_spec.py")], stdout=subprocess.DEVNULL).returncode:
         fail("parameter tables didn't build")
     private_words = [w for w in os.environ.get("GT_BUILD_PRIVATE_WORDS", "").split(",") if w]
+    if not private_words:
+        print("Note: GT_BUILD_PRIVATE_WORDS isn't set, so names (first, last, account) weren't searched for.")
     for path in files():
         rel = os.path.relpath(path, ROOT)
         with open(path, "rb") as f:
             raw = f.read()
-        text = raw.decode("utf-8")
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            fail("%s isn't a text file; it doesn't belong in the release" % rel)
         if path.endswith(".py"):
             try:
                 compile(text, rel, "exec", dont_inherit=True)
@@ -60,7 +65,7 @@ def main():
         fail("Install.command has a syntax error")
     with open(os.path.join(ROOT, "server", "gt1000conn", "spec.json")) as f:
         import json
-        if len(json.load(f)["tables"]) != 50:
+        if len(json.load(f)["tables"]) != 60:
             fail("wrong number of tables")
     import shutil
     pythons = [sys.executable] + [p for p in (shutil.which("python3.12"), shutil.which("python3.11"),

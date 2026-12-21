@@ -21,14 +21,17 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "specs")
 HEADER = re.compile(r"^\* \[([^\]]+)\]\s*$")
-ROW = re.compile(r"^\|(#?)\s*([0-9A-F]{2} [0-9A-F]{2})\s*\|\s*([01a-d]{4} [01a-d]{4})\s*\|(.*)\|\s*$")
+ROW = re.compile(r"^\|(#?)\s*([0-9A-F]{2} [0-9A-F]{2})\s*\|\s*([01a-h]{4} [01a-h]{4})\s*\|(.*)\|\s*$")
 CONT = re.compile(r"^\|\s*\|\s*\|(.*)\|\s*$")
 TOTAL = re.compile(r"^\|\s*(00 00 [0-9A-F]{2} [0-9A-F]{2})\s*\|\s*Total Size\s*\|\s*$")
 TARGET = re.compile(r"^\|\s*(\d{1,4})\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(\(\*+\))?\s*$")
 ELIDE = re.compile(r"^\|\s*:\s*\|")
 NUMBERED = re.compile(r"^\| ([0-9A-F]{2}) ([0-9A-F]{2}) \| (\S+ \S+) \| (.*?)(\d+) (\(.*\)) \|$")
 WANT = {"PatchEfct2", "PatchMstDelay2", "PatchCommon", "PatchEfct", "PatchComp", "PatchDist", "PatchPreamp", "PatchNs", "PatchEq", "PatchDelay",
-        "PatchMstDelay", "PatchChorus", "PatchReverb", "PatchPedalFx", "PatchFx", "Assign"}
+        "PatchMstDelay", "PatchChorus", "PatchReverb", "PatchPedalFx", "PatchFx", "Assign",
+        "PatchStompBox", "PatchLed",
+        "SystemCommon", "SystemControl", "SystemControl2", "SystemMidi", "SystemInOut", "SystemEfct",
+        "SystemPitch", "SystemInputSetting"}
 ALIAS = {"PatchDist1": "PatchDist", "PatchPreampA": "PatchPreamp", "PatchNs1": "PatchNs", "PatchEq1": "PatchEq",
          "PatchDelay1": "PatchDelay", "PatchFx1": "PatchFx"}
 

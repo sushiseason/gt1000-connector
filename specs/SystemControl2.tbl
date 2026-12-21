@@ -1,0 +1,114 @@
+=== SystemControl2
+| 00 00 | 00aa aaaa | Manual Num1 Function (DOWN on GT-1000CORE)(0 - 59) |
+| | | OFF, LEVEL +10, LEVEL +20, LEVEL -10, LEVEL -20, |
+| | | BPM TAP, DLY1 TAP, DLY2 TAP, DLY3 TAP, DLY4 TAP, |
+| | | MST DLY TAP, TUNER/MANUAL, AMP CTL1, AMP CTL2, |
+| | | CMP, DS1, DS1 SOLO, DS2, DS2 SOLO, AMP-1, |
+| | | AMP-1 SOLO, AMP-2, AMP-2 SOLO, NS 1, NS 2, EQ 1, |
+| | | EQ 2, EQ 3, EQ 4, DLY1, DLY2, DLY3, DLY4, MST DLY, |
+| | | CHO, FX1, FX2, FX3, FX1 TRIGGER, FX2 TRIGGER, |
+| | | FX3 TRIGGER, REV, PFX, DIV1 CH.SEL, DIV2 CH.SEL, |
+| | | DIV3 CH.SEL, S/R 1, S/R 2, LOOPER, LOOPER STOP, |
+| | | LOOPER CLEAR, METRONOME, MIDI START, MMC PLAY, |
+| | | MDLY TRIGGER, TUNER, MANUAL, MANUAL/TUNER, FX4(*), |
+| | | FX4 TRIGGER(*) |
+| 00 01 | 0000 000a | Manual Num1 Mode (DOWN on GT-1000CORE) (0 - 1) |
+| | | TOGGLE, MOMENT |
+| 00 02 | 00aa aaaa | Manual Num2 Function (UP on GT-1000CORE) (0 - 59) |
+| | | OFF, LEVEL +10, LEVEL +20, LEVEL -10, LEVEL -20, |
+| | | BPM TAP, DLY1 TAP, DLY2 TAP, DLY3 TAP, DLY4 TAP, |
+| | | MST DLY TAP, TUNER/MANUAL, AMP CTL1, AMP CTL2, |
+| | | CMP, DS1, DS1 SOLO, DS2, DS2 SOLO, AMP-1, |
+| | | AMP-1 SOLO, AMP-2, AMP-2 SOLO, NS 1, NS 2, EQ 1, |
+| | | EQ 2, EQ 3, EQ 4, DLY1, DLY2, DLY3, DLY4, MST DLY, |
+| | | CHO, FX1, FX2, FX3, FX1 TRIGGER, FX2 TRIGGER, |
+| | | FX3 TRIGGER, REV, PFX, DIV1 CH.SEL, DIV2 CH.SEL, |
+| | | DIV3 CH.SEL, S/R 1, S/R 2, LOOPER, LOOPER STOP, |
+| | | LOOPER CLEAR, METRONOME, MIDI START, MMC PLAY, |
+| | | MDLY TRIGGER, TUNER, MANUAL, MANUAL/TUNER, FX4(*), |
+| | | FX4 TRIGGER(*) |
+| 00 03 | 0000 000a | Manual Num2 Mode (UP on GT-1000CORE) (0 - 1) |
+| | | TOGGLE, MOMENT |
+| 00 04 | 00aa aaaa | Manual Num3 Function(*) (0 - 59) |
+| | | OFF, LEVEL +10, LEVEL +20, LEVEL -10, LEVEL -20, |
+| | | BPM TAP, DLY1 TAP, DLY2 TAP, DLY3 TAP, DLY4 TAP, |
+| | | MST DLY TAP, TUNER/MANUAL, AMP CTL1, AMP CTL2, |
+| | | CMP, DS1, DS1 SOLO, DS2, DS2 SOLO, AMP-1, |
+| | | AMP-1 SOLO, AMP-2, AMP-2 SOLO, NS 1, NS 2, EQ 1, |
+| | | EQ 2, EQ 3, EQ 4, DLY1, DLY2, DLY3, DLY4, MST DLY, |
+| | | CHO, FX1, FX2, FX3, FX1 TRIGGER, FX2 TRIGGER, |
+| | | FX3 TRIGGER, REV, PFX, DIV1 CH.SEL, DIV2 CH.SEL, |
+| | | DIV3 CH.SEL, S/R 1, S/R 2, LOOPER, LOOPER STOP, |
+| | | LOOPER CLEAR, METRONOME, MIDI START, MMC PLAY, |
+| | | MDLY TRIGGER, TUNER, MANUAL, MANUAL/TUNER, FX4(*), |
+| | | FX4 TRIGGER(*) |
+| 00 05 | 0000 000a | Manual Num3 Mode(*) (0 - 1) |
+| | | TOGGLE, MOMENT |
+| 00 06 | 00aa aaaa | Manual Num4 Function(*) (0 - 59) |
+| | | OFF, LEVEL +10, LEVEL +20, LEVEL -10, LEVEL -20, |
+| | | BPM TAP, DLY1 TAP, DLY2 TAP, DLY3 TAP, DLY4 TAP, |
+| | | MST DLY TAP, TUNER/MANUAL, AMP CTL1, AMP CTL2, |
+| | | CMP, DS1, DS1 SOLO, DS2, DS2 SOLO, AMP-1, |
+| | | AMP-1 SOLO, AMP-2, AMP-2 SOLO, NS 1, NS 2, EQ 1, |
+| | | EQ 2, EQ 3, EQ 4, DLY1, DLY2, DLY3, DLY4, MST DLY, |
+| | | CHO, FX1, FX2, FX3, FX1 TRIGGER, FX2 TRIGGER, |
+| | | FX3 TRIGGER, REV, PFX, DIV1 CH.SEL, DIV2 CH.SEL, |
+| | | DIV3 CH.SEL, S/R 1, S/R 2, LOOPER, LOOPER STOP, |
+| | | LOOPER CLEAR, METRONOME, MIDI START, MMC PLAY, |
+| | | MDLY TRIGGER, TUNER, MANUAL, MANUAL/TUNER, FX4(*), |
+| | | FX4 TRIGGER(*) |
+| 00 07 | 0000 000a | Manual Num4 Mode(*) (0 - 1) |
+| | | TOGGLE, MOMENT |
+| 00 08 | 00aa aaaa | Manual Num5 Function(*) (0 - 59) |
+| | | OFF, LEVEL +10, LEVEL +20, LEVEL -10, LEVEL -20, |
+| | | BPM TAP, DLY1 TAP, DLY2 TAP, DLY3 TAP, DLY4 TAP, |
+| | | MST DLY TAP, TUNER/MANUAL, AMP CTL1, AMP CTL2, |
+| | | CMP, DS1, DS1 SOLO, DS2, DS2 SOLO, AMP-1, |
+| | | AMP-1 SOLO, AMP-2, AMP-2 SOLO, NS 1, NS 2, EQ 1, |
+| | | EQ 2, EQ 3, EQ 4, DLY1, DLY2, DLY3, DLY4, MST DLY, |
+| | | CHO, FX1, FX2, FX3, FX1 TRIGGER, FX2 TRIGGER, |
+| | | FX3 TRIGGER, REV, PFX, DIV1 CH.SEL, DIV2 CH.SEL, |
+| | | DIV3 CH.SEL, S/R 1, S/R 2, LOOPER, LOOPER STOP, |
+| | | LOOPER CLEAR, METRONOME, MIDI START, MMC PLAY, |
+| | | MDLY TRIGGER, TUNER, MANUAL, MANUAL/TUNER, FX4(*), |
+| | | FX4 TRIGGER(*) |
+| 00 09 | 0000 000a | Manual Num5 Mode(*) (0 - 1) |
+| | | TOGGLE, MOMENT |
+| 00 0A | 0000 000a | Manual Num1 Preference (DOWN on GT-1000CORE)(0 - 1) |
+| | | PATCH, SYSTEM |
+| 00 0B | 0000 000a | Manual Num2 Preference (UP on GT-1000CORE) (0 - 1) |
+| | | PATCH, SYSTEM |
+| 00 0C | 0000 000a | Manual Num3 Preference(*) (0 - 1) |
+| | | PATCH, SYSTEM |
+| 00 0D | 0000 000a | Manual Num4 Preference(*) (0 - 1) |
+| | | PATCH, SYSTEM |
+| 00 0E | 0000 000a | Manual Num5 Preference(*) (0 - 1) |
+| | | PATCH, SYSTEM |
+| 00 0F | 0000 000a | Down & Up Function(**) (0 - 1) |
+| | | OFF, TUNER |
+| 00 10 | 0000 0000 | N/A(fixed value) (0) |
+| 00 11 | 0000 000a | Up & Ctl1 Function(**) (0 - 1) |
+| | | OFF, MANUAL |
+| 00 12 | 0000 0000 | N/A(fixed value) (0) |
+| 00 13 | 0000 0000 | N/A(fixed value) (0) |
+| 00 14 | 0000 0000 | N/A(fixed value) (0) |
+|# 00 15 | 0000 aaaa |  |
+| 00 16 | 0000 bbbb |  |
+| 00 17 | 0000 cccc |  |
+| 00 18 | 0000 dddd | PATCH EXTENT MIN(**) (0 - 499) |
+|# 00 19 | 0000 aaaa |  |
+| 00 1A | 0000 bbbb |  |
+| 00 1B | 0000 cccc |  |
+| 00 1C | 0000 dddd | PATCH EXTENT MAX(**) (0 - 499) |
+| | | "PATCH EXTENT MIN" and "PATCH EXTENT MAX" are pair |
+| | | parameters. |
+| | | The DT1 to each parameter is temporarily |
+| | | suspended, and the DT1 to the pair parameter final |
+| | | address automatically checks the pending |
+| | | parameters, and if there is no problem, the value |
+| | | is set. If the value is incomplete it will not be |
+| | | set. |
+| | | Parameters before set are read out for the RQ1 to |
+| | | pending parameters. Pending values can not be |
+| | | read. |
+| 00 00 00 1D |Total Size |

@@ -5,6 +5,7 @@ isError set, so nothing raw (tracebacks, file paths) leaks into the chat.
 """
 import json
 import os
+import re
 import secrets
 import time
 import traceback
@@ -17,9 +18,11 @@ from .lock import Busy
 LOAD_TRIES = 15               # looks at the playing patch after a patch change
 LOAD_GAP = 0.1                # seconds between those looks
 TOKEN_LIFETIME = 600          # seconds a confirmation code stays valid
+BACKUP_RESUME_SECONDS = 2 * 3600   # an unfinished backup can be continued for this long
 BACKUP_ROUND_SECONDS = 25     # one backup call works this long, then reports progress
 FORMAT = "gt1000-connector-backup-1"   # kept from the old name so existing backups still load
 MAX_BACKUP_FILE = 2 * 1024 * 1024
+MAX_COMPARE_CHARS = 12000
 
 SUMMARY_BLOCKS = ["comp", "dist1", "dist2", "preamp1", "preamp2", "ns1", "ns2",
                   "eq1", "eq2", "eq3", "eq4", "delay1", "delay2", "delay3", "delay4",
@@ -133,6 +136,43 @@ TOOLS = [
            "slot": dict(_SLOT, description="Target user patch (default: where it came from)"),
            "confirm": {"type": "string", "description": "Code from step 1"}},
           required=["backup"], read_only=False, destructive=True),
+    _tool("gt_compare_patches", "GT-1000: compare two patches",
+          "List every setting that differs between two patches. Each of 'a' and 'b' is a user patch "
+          "(e.g. U003) or 'current' (the patch playing now, with any unsaved edits). Covers the name, "
+          "every effect block, the FX type settings in use, assigns, the chain order, stompbox links "
+          "and LEDs. Takes about 10 seconds. Changes nothing.",
+          {"a": dict(_SLOT, description="First patch: a user patch like U003, or 'current'"),
+           "b": dict(_SLOT, description="Second patch: a user patch like U006, or 'current'")},
+          required=["a", "b"]),
+    _tool("gt_set_stored_parameter", "GT-1000: change a setting in saved patches",
+          "Change one setting directly in one or more SAVED user patches, without selecting them and "
+          "without changing what is playing. 'slots' is one patch (U056), a range (U056-U250) or a "
+          "comma list (U056, U061). Works for the settings a block shows with gt_read_current_patch "
+          "(for fx1-fx3 only FX SW and FX TYPE; not the chain order, assigns or the patch name). Two "
+          "steps like gt_save_patch: step 1 reads the current value in every slot, saves those values "
+          "to a file on this Mac and returns a confirm code; step 2 writes and reads back. Only do "
+          "step 2 after the user has clearly said yes. If a slot is the patch selected now, select it "
+          "again to hear the change.",
+          {"slots": dict(_SLOT, description="U056, U056-U250 or U056, U061"),
+           "block": {"type": "string", "description": "Block name, e.g. master, delay1, common"},
+           "parameter": {"type": "string", "description": "Setting name as listed by gt_read_current_patch"},
+           "value": {"type": ["string", "number", "boolean"], "description": "New value"},
+           "confirm": {"type": "string", "description": "Code from step 1"}},
+          required=["slots", "block", "parameter", "value"], read_only=False, destructive=True),
+    _tool("gt_read_system", "GT-1000: read system settings",
+          "Read the GT's system settings (these belong to the GT, not to any patch). Sections: "
+          + ", ".join(spec.SYSTEM_SECTIONS) + ". Without a section, lists the sections. Changes nothing.",
+          {"section": {"type": "string", "description": "Section name, e.g. inout, midi, common"}}),
+    _tool("gt_set_system", "GT-1000: change a system setting",
+          "Change one system setting (belongs to the GT, not to a patch; takes effect at once and is "
+          "kept). Checked by reading it back. USB IN THRU, RX CHANNEL and OMNI MODE can't be changed "
+          "here, because changing them can cut this program off from the GT: change those on the GT "
+          "itself. Read the section first with gt_read_system to see the exact names and values. Only "
+          "use this after the user has clearly asked for the change.",
+          {"section": {"type": "string", "description": "Section name, e.g. inout"},
+           "parameter": {"type": "string", "description": "Setting name as listed by gt_read_system"},
+           "value": {"type": ["string", "number", "boolean"], "description": "New value"}},
+          required=["section", "parameter", "value"], read_only=False, destructive=True),
 ]
 TOOL_NAMES = {t["name"] for t in TOOLS}
 WRITE_TOOLS = {t["name"] for t in TOOLS if not t["annotations"]["readOnlyHint"]}
@@ -144,6 +184,8 @@ STUDIO_NOTE = ("\n\nNote: BOSS TONE STUDIO is open. Reading still works, but clo
 THRU_REFUSAL = ("The GT's USB IN THRU setting is %s. With that setting the GT sends back over USB "
                 "everything it receives, so a change can't be checked reliably. On the GT go to MENU > "
                 "MIDI > MIDI SETTING, set USB IN THRU to OFF, then ask again. Nothing was changed.")
+DISK_ERROR = ("Couldn't write to the program's data folder on this Mac (GT1000-MCP > data). Check that the "
+              "disk isn't full and that the folder can be opened. No saved patch was changed.")
 BUSY = ("Another copy of the GT-1000 MCP is using the GT right now. Wait a few seconds and "
         "ask again.")
 
@@ -169,6 +211,7 @@ class Tools(object):
         self.lock = lock or _NullLock()
         self.studio = studio_check or (lambda: False)
         self._tokens = {}
+        self._watch = None          # patch number the last read/select saw (edit guard)
 
     # ---------------------------------------------------------------- entry
     def call(self, name, args):
@@ -192,6 +235,8 @@ class Tools(object):
                 return self._locked_call(name, args)
         except Busy:
             return BUSY, True
+        except OSError:
+            return DISK_ERROR, True      # the lock file couldn't be opened
 
     def _locked_call(self, name, args):
         try:
@@ -217,11 +262,14 @@ class Tools(object):
         except MidiError as e:
             self.d.drop()
             return str(e), True
+        except OSError:
+            self.s.log("file error in", name, traceback.format_exc().replace("\n", " | "))
+            return DISK_ERROR, True
         except Exception:
             self.s.log("internal error in", name, traceback.format_exc().replace("\n", " | "))
             self.d.drop()
-            return ("Something went wrong inside the program. Details were written to its log "
-                    "file (data/logs). Nothing was saved."), True
+            return ("Something went wrong inside the program and it stopped. Details were written to its "
+                    "log file (data/logs). Read the patch again before changing anything else."), True
 
     # -------------------------------------------------------------- helpers
     def _usb_thru(self):
@@ -237,6 +285,27 @@ class Tools(object):
 
     def _label(self, n):
         return spec.patch_label(n, self.d.full_size)
+
+    def _seen(self, n=None):
+        """Remember which patch is selected: edits are only made while it's still that one."""
+        self._watch = self.d.current_patch_number() if n is None else n
+        return self._watch
+
+    def _guard(self):
+        """Refuse to edit or save if the patch was changed on the GT itself (by foot) since the
+        program last looked: the edit would land on a different patch. (Seen on a real GT.)"""
+        n = self.d.current_patch_number()
+        if self._watch is None:
+            self._watch = n
+            return n
+        if self._watch == -1 or n != self._watch:
+            before = self._watch
+            self._watch = -1
+            where = "" if before in (None, -1) else ", not %s as before" % self._label(before)
+            raise ToolError("The patch was changed on the GT itself (it is on %s now%s). Nothing was "
+                            "changed. Read the patch with gt_read_current_patch (or select the one to "
+                            "edit with gt_select_patch) first, then ask again." % (self._label(n), where))
+        return n
 
     def _check_block(self, name):
         b = spec.resolve_block(name)
@@ -284,7 +353,7 @@ class Tools(object):
 
     # ---------------------------------------------------------------- tools
     def _gt_status(self, args):
-        n = self.d.current_patch_number()
+        n = self._seen()
         name = self._current_name()
         return ("Connected to the %s over USB (device ID %d, MIDI port \"%s\").\n"
                 "Selected patch: %s \"%s\".\n%s" % (
@@ -357,6 +426,17 @@ class Tools(object):
                 pass
         lines.append("- Reserved places that answer (for locating master delay FILTER/TIMEx2/PHASE): " +
                      ("; ".join(answered) if answered else "none"))
+        silent = []
+        for sec, (base, table, _) in spec.SYSTEM_SECTIONS.items():
+            try:
+                self.d.read(base, spec.tables()[table]["size"])
+            except NoReply:
+                silent.append(sec)
+        if silent:
+            lines.append("- System settings: %d of %d sections did NOT answer (%s); gt_read_system and "
+                         "gt_set_system won't work for them" % (len(silent), len(spec.SYSTEM_SECTIONS), ", ".join(silent)))
+        else:
+            lines.append("- System settings: all %d sections answered" % len(spec.SYSTEM_SECTIONS))
         try:
             self.d.read(spec.PATCH_NAMES_BASE, 16)
             lines.append("- Preset name list: answers")
@@ -375,8 +455,10 @@ class Tools(object):
 
     def _gt_read_current_patch(self, args):
         if "block" in args:
-            return self._read_block(self._check_block(args["block"]))
-        n = self.d.current_patch_number()
+            block = self._check_block(args["block"])
+            self._seen()
+            return self._read_block(block)
+        n = self._seen()
         name = self._current_name()
         master = dict((p.name, (p, raw)) for p, raw in self._read_table(1, spec.BLOCKS["master"][1], "PatchEfct"))
         lines = ["Selected patch: %s \"%s\"" % (self._label(n), name)]
@@ -452,7 +534,7 @@ class Tools(object):
                 return default
             v = args[key]
             if preset and ((isinstance(v, int) and not isinstance(v, bool)) or
-                           (isinstance(v, str) and v.strip().isdigit() and len(v) <= 8)):
+                           (isinstance(v, str) and re.match(r"^\s*[0-9]{1,8}\s*\Z", v))):
                 v = "P%s" % str(v).strip()        # a plain number means that preset
             n = self._parse_patch(v)
             if not first <= n <= last:
@@ -483,6 +565,8 @@ class Tools(object):
             pass
         # BOSS's editor switches the GT into "editor mode" before asking for the
         # name list. Do the same, then switch it back off whatever happens.
+        if self.studio():
+            raise ToolError("Preset names can't be listed while BOSS TONE STUDIO is open. Close it, then ask again.")
         try:
             self.d.write(spec.EDITOR_MODE, [1], verify=False)
             try:
@@ -497,8 +581,10 @@ class Tools(object):
         n = self._parse_patch(args["patch"])
         old = self.d.current_patch_number()
         self.d.write(spec.SYSTEM_PATCH_NUMBER, sysex.nibbles_encode(n, 4), verify=True)
+        name = self._wait_loaded(n)
+        self._seen(n)
         return ("Switched from %s to %s \"%s\" (checked on the GT)." % (
-            self._label(old), self._label(n), self._wait_loaded(n)))
+            self._label(old), self._label(n), name))
 
     def _wait_loaded(self, n):
         """After a patch change the GT needs a moment to load the patch: for a short while
@@ -547,6 +633,7 @@ class Tools(object):
             raise ToolError("%s has no setting called '%s'. Its settings: %s." % (
                 block, spec._safe(pname), ", ".join(names)))
         heading, area, o, table, p = target
+        self._guard()
         if p.group:
             raise ToolError("The chain order is changed as a whole with gt_set_chain, not one step at a time.")
         if p.fixed:
@@ -569,6 +656,7 @@ class Tools(object):
     def _set_name(self, value):
         if not isinstance(value, str):
             raise ToolError("The patch name must be text.")
+        self._guard()
         if len(value) > 16:
             raise ToolError("Patch names can be at most 16 characters.")
         for ch in value:
@@ -595,6 +683,7 @@ class Tools(object):
                 raise ToolError("Use on or off.")
         if not isinstance(on, bool):
             raise ToolError("Use on or off.")
+        self._guard()
         area, o, table, label = spec.BLOCKS[block]
         if table == "Assign":
             return self._write_assign(block, {"SW": on})
@@ -609,7 +698,7 @@ class Tools(object):
 
     def _gt_set_assign(self, args):
         n = args["assign"]
-        if isinstance(n, str) and n.strip().isdigit() and len(n) <= 4:
+        if isinstance(n, str) and re.match(r"^\s*[0-9]{1,2}\s*\Z", n):
             n = int(n.strip())
         if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= 16:
             raise ToolError("Assign number must be 1 to 16.")
@@ -623,6 +712,7 @@ class Tools(object):
         (BOSS: an assign's settings are group parameters), then read back."""
         area, o, table, label = spec.BLOCKS[block]
         t = spec.tables()[table]
+        self._guard()
         addr = self.d.temp_addr(area, o)
         old = self.d.read(addr, t["size"])
         new = bytearray(old)
@@ -663,6 +753,7 @@ class Tools(object):
                 "gt_save_patch to keep it." % (label, "\n  ".join(notes)))
 
     def _gt_set_chain(self, args):
+        self._guard()
         order = args["order"]
         params = self._chain_params()
         if not isinstance(order, list) or len(order) != len(params):
@@ -724,6 +815,11 @@ class Tools(object):
             if not isinstance(done, list) or not all(
                     isinstance(x, int) and not isinstance(x, bool) and 0 <= x < 250 for x in done):
                 raise ToolError("That backup's progress file is damaged. Start a new backup.")
+            began = manifest.get("started")
+            if "completed" not in manifest and isinstance(began, (int, float)) and not isinstance(began, bool) \
+                    and not (0 <= self.clock() - began <= BACKUP_RESUME_SECONDS):
+                raise ToolError("That backup was started too long ago to continue: its patches would come from "
+                                "different times. Start a new backup.")
         else:
             if "start" in args:
                 raise ToolError("To continue a backup, give its backup_id too.")
@@ -732,7 +828,7 @@ class Tools(object):
             start = 0
             manifest_path = os.path.join(d, "manifest.json")
             manifest = {"format": FORMAT, "model": self.d.model, "created": time.strftime("%Y-%m-%d %H:%M:%S"),
-                        "done": []}
+                        "started": self.clock(), "done": []}
             self.s.write_json(manifest_path, manifest)
         done = set(manifest["done"])
         slot = start
@@ -865,7 +961,9 @@ class Tools(object):
             self.d.write_layout(slot_base, source)
             after = self.d.read_layout(slot_base)
             matches = layout_digest(after) == layout_digest(source)
-        except (GTError, MidiError):
+        except Exception as e:           # whatever stopped it, the slot may be half written: say so
+            if not isinstance(e, (GTError, MidiError)):
+                self.s.log("internal error while writing", traceback.format_exc().replace("\n", " | "))
             self.d.drop()
             matches = False
         if not matches:
@@ -877,8 +975,245 @@ class Tools(object):
         return ("%s \"%s\" into %s. Every block was read back and matches." % (
             "Saved" if kind == "save" else "Restored", clean_name(source[0][2][:16]), label))
 
+    # ------------------------------------------------------------- compare
+    def _which_patch(self, value):
+        """'current' or a user patch -> (label, base_of_area)."""
+        if isinstance(value, str) and value.strip().lower() in ("current", "selected", "now"):
+            n = self.d.current_patch_number()
+            return "the current patch (%s, with any unsaved edits)" % self._label(n), (lambda a: spec.TEMP_BASE[a])
+        slot = spec.parse_user_slot(value)
+        return self._label(slot), (lambda a, s=slot: spec.user_area_base(a, s))
+
+    def _gt_compare_patches(self, args):
+        label_a, base_a = self._which_patch(args["a"])
+        label_b, base_b = self._which_patch(args["b"])
+        pa = dict(((a, o), d) for a, o, d in self.d.read_layout(base_a))
+        pb = dict(((a, o), d) for a, o, d in self.d.read_layout(base_b))
+        skip = set((a, o, s) for a, o, s, _ in spec.pedal_position_ranges())
+        lines = []
+        name_a, name_b = clean_name(pa[(1, 0)][:16]), clean_name(pb[(1, 0)][:16])
+        if name_a != name_b:
+            lines.append("NAME: \"%s\" -> \"%s\"" % (name_a, name_b))
+
+        def diff(heading, key, table):
+            out = []
+            da, db = pa.get(key), pb.get(key)
+            if da is None or db is None:
+                return out
+            for p in spec.tables()[table]["params"]:
+                if p.fixed or p.namechar or p.group or not p.for_model(self.d.full_size):
+                    continue
+                if (key[0], key[1], p.offset) in skip:
+                    continue
+                ra = spec.decode(p, bytes(da[p.offset:p.offset + p.bytes]))
+                rb = spec.decode(p, bytes(db[p.offset:p.offset + p.bytes]))
+                if ra != rb:
+                    out.append("%s %s -> %s" % (spec.display_name(table, p), spec.show(p, ra), spec.show(p, rb)))
+            if out:
+                lines.append("%s: %s" % (heading, "; ".join(out)))
+
+        for block, (area, o, table, label) in spec.BLOCKS.items():
+            if block in spec.FULL_SIZE_ONLY and not self.d.full_size:
+                continue
+            diff(block, (area, o), table)
+            if table == "PatchFx":
+                ta, tb = pa[(area, o)][1], pb[(area, o)][1]
+                if ta == tb and ta < len(spec.FX_TYPES):
+                    ftype = spec.FX_TYPES[ta]
+                    a2, o2, t2 = spec.fx_type_location(block, ftype, self.d.full_size)
+                    diff("%s %s" % (block, ftype), (a2, o2), t2)
+        chain = self._chain_params()
+        key = (1, spec.BLOCKS["master"][1])
+        ca = [spec.show(p, pa[key][p.offset]) for p in chain]
+        cb = [spec.show(p, pb[key][p.offset]) for p in chain]
+        if ca != cb:
+            lines.append("chain order: %s\n   -> %s" % (" > ".join(ca), " > ".join(cb)))
+        head = "Comparing %s \"%s\" (A) with %s \"%s\" (B):" % (label_a, name_a, label_b, name_b)
+        if not lines:
+            return head + "\nNo differences in any setting this program knows about."
+        if len(lines) > 200:
+            lines = lines[:200] + ["(%d more blocks differ; compare fewer at a time)" % (len(lines) - 200)]
+        body = "\n".join("  " + l for l in lines)
+        if len(body) > MAX_COMPARE_CHARS:
+            # Two unrelated patches differ almost everywhere; keep the reply a size Claude can take.
+            shown = body[:MAX_COMPARE_CHARS]
+            shown = shown[:shown.rfind(";")] if ";" in shown else shown
+            body = shown + "\n  (The two patches differ in more settings than fit in one reply; the rest isn't shown.)"
+        return head + "\n" + body
+
+    # ------------------------------------------------- edit saved patches
+    def _parse_slots(self, value):
+        """'U056', 'U056-U250', 'U056, U061', 56 -> sorted list of slot numbers (0-249)."""
+        if isinstance(value, bool):
+            raise ToolError("Give slots like U056, U056-U250 or U056, U061.")
+        if isinstance(value, int):
+            return [spec.parse_user_slot(value)]
+        if not isinstance(value, str) or not value.strip() or len(value) > 2000:
+            raise ToolError("Give slots like U056, U056-U250 or U056, U061.")
+        out = set()
+        for part in value.split(","):
+            part = part.strip()
+            if not part:
+                continue
+            if "-" in part[1:]:
+                i = part.index("-", 1)
+                lo, hi = spec.parse_user_slot(part[:i].strip()), spec.parse_user_slot(part[i + 1:].strip())
+                if hi < lo:
+                    raise ToolError("A range must go from low to high, like U056-U250.")
+                out.update(range(lo, hi + 1))
+            else:
+                out.add(spec.parse_user_slot(part))
+        if not out:
+            raise ToolError("Give slots like U056, U056-U250 or U056, U061.")
+        return sorted(out)
+
+    def _gt_set_stored_parameter(self, args):
+        slots = self._parse_slots(args["slots"])
+        block = self._check_block(args["block"])
+        pname = args["parameter"]
+        if not isinstance(pname, str) or len(pname) > 64:
+            raise ToolError("Parameter name must be text.")
+        area, o, table, label = spec.BLOCKS[block]
+        if table == "Assign":
+            raise ToolError("An assign's settings must be sent together; change assigns in the selected "
+                            "patch with gt_set_assign and save it.")
+        p = spec.find_param(table, pname)
+        if p is None or p.fixed or p.namechar or p.group or not p.for_model(self.d.full_size):
+            names = [spec.display_name(table, q) for q in spec.tables()[table]["params"]
+                     if q.settable and not q.group and q.for_model(self.d.full_size)]
+            raise ToolError("%s has no setting called '%s' that can be changed this way. Its settings: %s." % (
+                block, spec._safe(pname), ", ".join(names)))
+        raw = spec.to_raw(p, args["value"])
+        shown = spec.show(p, raw)
+        addrs = [spec.user_area_base(area, s) + o + p.offset for s in slots]
+        olds = [spec.decode(p, self.d.read(a, p.bytes)) for a in addrs]
+        what = "%s %s" % (block, spec.display_name(table, p))
+        where = self._slots_text(slots)
+        if "confirm" not in args:
+            self._expire_tokens()
+            path = self.s.stored_edit_path()
+            self.s.write_json(path, {"format": FORMAT + "-edit", "model": self.d.model, "block": block,
+                                     "parameter": p.name, "new": shown,
+                                     "old": [{"slot": self._label(s), "value": spec.show(p, v)} for s, v in zip(slots, olds)]})
+            token = secrets.token_hex(4)
+            self._tokens[token] = {"kind": "stored", "slots": slots, "param": (block, p.name, raw),
+                                   "old": olds, "expires": self.clock() + TOKEN_LIFETIME,
+                                   "file": os.path.basename(path)}
+            counts = {}
+            for v in olds:
+                counts[spec.show(p, v)] = counts.get(spec.show(p, v), 0) + 1
+            now = ", ".join("%s in %d" % (k, c) for k, c in sorted(counts.items(), key=lambda kv: -kv[1]))
+            return ("Ready to set %s to %s in %d saved patch%s (%s).\nNow: %s.\nThe current values were saved to "
+                    "this Mac first (data > backups > %s).\nTo go ahead, call gt_set_stored_parameter again with "
+                    "the same arguments plus confirm \"%s\" (valid for 10 minutes). Ask the user before doing this." % (
+                        what, shown, len(slots), "" if len(slots) == 1 else "es", where, now, os.path.basename(path), token))
+        token = args["confirm"]
+        if not isinstance(token, str) or len(token) > 32:
+            raise ToolError("That confirm code isn't valid.")
+        self._expire_tokens()
+        info = self._tokens.get(token)
+        if info is None or info["kind"] != "stored":
+            raise ToolError("That confirm code isn't valid or has expired. Run step 1 again to get a new one.")
+        if info["slots"] != slots or info["param"] != (block, p.name, raw):
+            raise ToolError("That confirm code was made for a different request. Run step 1 again.")
+        del self._tokens[token]
+        if olds != info["old"]:
+            raise ToolError("Some of those patches changed after the confirm code was made. Nothing was "
+                            "written. Run step 1 again.")
+        done = 0
+        try:
+            for a, s in zip(addrs, slots):
+                self.d.write(a, spec.encode(p, raw), verify=True)
+                done += 1
+        except Exception as e:
+            why = "internal error"
+            if isinstance(e, (GTError, MidiError)):
+                why = str(e).rstrip(".")
+            else:
+                self.s.log("internal error while writing", traceback.format_exc().replace("\n", " | "))
+            self.d.drop()
+            raise GTError("Stopped after %d of %d patches (%s). The ones before %s were changed, and %s itself "
+                          "may have been; the old values of all of them are in data > backups > %s." % (
+                              done, len(slots), why, self._label(slots[done]), self._label(slots[done]), info["file"]))
+        note = ""
+        try:
+            if self.d.current_patch_number() in slots:
+                note = ("\nThe patch selected now is one of them: the GT keeps playing the old setting until "
+                        "it is selected again.")
+        except (GTError, MidiError):
+            pass
+        return ("Set %s to %s in %d saved patch%s (%s). Each was read back and matches.%s" % (
+            what, shown, len(slots), "" if len(slots) == 1 else "es", where, note))
+
+    def _slots_text(self, slots):
+        runs = []
+        start = prev = slots[0]
+        for s in slots[1:] + [None]:
+            if s is not None and s == prev + 1:
+                prev = s
+                continue
+            runs.append(self._label(start) if start == prev else "%s-%s" % (self._label(start), self._label(prev)))
+            if s is not None:
+                start = prev = s
+        return ", ".join(runs)
+
+    # ---------------------------------------------------------------- system
+    def _system_section(self, name):
+        if not isinstance(name, str) or len(name) > 32:
+            raise ToolError("Sections: %s." % ", ".join(spec.SYSTEM_SECTIONS))
+        key = spec.norm(name)
+        for k in spec.SYSTEM_SECTIONS:
+            if spec.norm(k) == key:
+                return k
+        raise ToolError("No system section called '%s'. Sections: %s." % (spec._safe(name), ", ".join(spec.SYSTEM_SECTIONS)))
+
+    def _gt_read_system(self, args):
+        if "section" not in args:
+            return "System sections:\n" + "\n".join("  %-9s %s" % (k, v[2]) for k, v in spec.SYSTEM_SECTIONS.items())
+        sec = self._system_section(args["section"])
+        base, table, title = spec.SYSTEM_SECTIONS[sec]
+        t = spec.tables()[table]
+        data = self.d.read(base, t["size"])
+        lines = ["%s [%s]:" % (title, sec)]
+        if table == "SystemInputSetting":
+            lines.append("  NAME = \"%s\"  (change it on the GT)" % clean_name(data[:16]))
+        for p in t["params"]:
+            if p.fixed or not p.for_model(self.d.full_size):
+                continue
+            raw = spec.decode(p, bytes(data[p.offset:p.offset + p.bytes]))
+            lock = "  (change this on the GT itself)" if (table, p.name) in spec.SYSTEM_NO_WRITE else ""
+            lines.append("  %s = %s   [%s]%s%s" % (p.name, spec.show(p, raw), spec.describe_range(p),
+                                                  ("  (%s)" % p.extra) if p.extra else "", lock))
+        return "\n".join(lines)
+
+    def _gt_set_system(self, args):
+        sec = self._system_section(args["section"])
+        base, table, title = spec.SYSTEM_SECTIONS[sec]
+        pname = args["parameter"]
+        if not isinstance(pname, str) or len(pname) > 64:
+            raise ToolError("Parameter name must be text.")
+        p = spec.find_param(table, pname)
+        if p is None or p.fixed or not p.for_model(self.d.full_size):
+            names = [q.name for q in spec.tables()[table]["params"]
+                     if not q.fixed and q.for_model(self.d.full_size) and (table, q.name) not in spec.SYSTEM_NO_WRITE]
+            raise ToolError("%s has no setting called '%s' that can be changed. Its settings: %s." % (
+                sec, spec._safe(pname), ", ".join(names)))
+        if (table, p.name) in spec.SYSTEM_NO_WRITE:
+            raise ToolError("%s can't be changed by this program, because changing it can cut the program "
+                            "off from the GT. Change it on the GT itself. Nothing was changed." % p.name)
+        if (table, p.name) in spec.SYSTEM_PAIRS:
+            raise ToolError("%s is one of a pair the GT only accepts together; change the bank extent on the "
+                            "GT itself. Nothing was changed." % p.name)
+        raw = spec.to_raw(p, args["value"])
+        addr = base + p.offset
+        old = spec.decode(p, self.d.read(addr, p.bytes))
+        self.d.write(addr, spec.encode(p, raw), verify=True)
+        return "System %s %s: %s -> %s (checked on the GT; system settings are kept at once)." % (
+            sec, p.name, spec.show(p, old), spec.show(p, raw))
+
     def _gt_save_patch(self, args):
         slot = spec.parse_user_slot(args["slot"])
+        self._guard()
 
         def get_source():
             blocks = self.d.read_layout(lambda area: spec.TEMP_BASE[area])

@@ -44,7 +44,7 @@ class TestInstall(unittest.TestCase):
         self.assertIn("Command-Q", text)
         # the installed copy really starts
         p = subprocess.run([e["command"]] + e["args"], input=b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n', stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
-        self.assertEqual(len(json.loads(p.stdout)["result"]["tools"]), 12)
+        self.assertEqual(len(json.loads(p.stdout)["result"]["tools"]), 16)
 
     def test_keeps_other_settings_and_backs_up(self):
         original = {"mcpServers": {"other": {"command": "x", "args": ["y"]}}, "theme": "dark", "nested": {"a": [1, 2]}}

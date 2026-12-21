@@ -109,7 +109,9 @@ class TestToolsBusyAndStudio(Base):
         self.tools.studio = lambda: True
         calls = {"gt_select_patch": dict(patch="U002"), "gt_set_parameter": dict(block="comp", parameter="LEVEL", value=5),
                  "gt_set_effect": dict(block="comp", on=True), "gt_set_chain": dict(order=["x"]), "gt_set_assign": dict(assign=1, settings={"SW": "ON"}),
-                 "gt_save_patch": dict(slot="U005"), "gt_restore_patch": dict(backup="20260101-000000")}
+                 "gt_save_patch": dict(slot="U005"), "gt_restore_patch": dict(backup="20260101-000000"),
+                 "gt_set_stored_parameter": dict(slots="U005", block="comp", parameter="LEVEL", value=5),
+                 "gt_set_system": dict(section="pitch", parameter="REFERENCE PITCH", value=440)}
         self.assertEqual(set(calls), tools_mod.WRITE_TOOLS)
         for name, args in calls.items():
             self.assertIn("TONE STUDIO is open", self.bad(name, **args))
@@ -486,7 +488,9 @@ class TestAuditFixes(Base):
             calls = {"gt_select_patch": dict(patch="U002"), "gt_set_parameter": dict(block="comp", parameter="LEVEL", value=5),
                      "gt_set_effect": dict(block="comp", on=True), "gt_set_chain": dict(order=["x"]),
                      "gt_set_assign": dict(assign=1, settings={"SW": "ON"}), "gt_save_patch": dict(slot="U005"),
-                     "gt_restore_patch": dict(backup="20260101-000000")}
+                     "gt_restore_patch": dict(backup="20260101-000000"),
+                     "gt_set_stored_parameter": dict(slots="U005", block="comp", parameter="LEVEL", value=5),
+                     "gt_set_system": dict(section="pitch", parameter="REFERENCE PITCH", value=440)}
             self.assertEqual(set(calls), tools_mod.WRITE_TOOLS)
             for name, args in calls.items():
                 s = self.bad(name, **args)

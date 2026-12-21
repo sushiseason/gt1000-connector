@@ -231,3 +231,78 @@ Found while renaming: the TONE STUDIO check treated any process line containing 
 Installer: an existing GT1000-Connector folder is moved (not copied) to GT1000-MCP, backups included. Before moving, the new program is started once from the download; if it doesn't answer, nothing is moved and the settings file is not touched. If both folders exist, nothing is merged and the old one is left in place with a note. Four new tests.
 
 Tests: 150, on Python 3.11, 3.12 and 3.13.
+
+Real-use (2026-12-21): 239 patches written with gt_restore_patch from a generated backup folder; every restore read back and matched. One step-2 call was refused by the bridge ("reached the device too late") but had run; step 1 then showed the new name, and the write was repeated with a read-back. TEMPO HOLD on the unit is on (a patch's saved BPM is not applied on patch change); the program has no system settings, so it can't change this.
+
+---
+
+# v10 log (2026-12-21): recommended features, full audit
+
+Asked for: finish the GitHub work, audit all code, and add the recommended features.
+
+Correction first: in v9 this log said that TEMPO HOLD is a system setting the program can't change. That was wrong. BOSS's table PatchEfct has "CONTROL/ASSIGN:TEMPO HOLD" at master block offset 0x9A: it is stored in each patch. It is ON in U001, U003, U004, U006, U011 and in every generated patch, which is why the tempo kits (U056-U250) kept the previous patch's BPM (real test: U057, saved at 64 BPM, played at 110 after U004). Fix: turn it OFF in U056-U250 with the new gt_set_stored_parameter.
+
+Added:
+1. Edit guard. The program remembers which patch it last read or selected. If the GT is on a different patch at the next edit, assign change, chain change, name change or save, nothing is sent and the reply says the patch was changed on the GT. Reading or selecting re-arms it. Tests: refused for every write tool, re-armed by read, status and select, first edit with no read allowed.
+2. gt_compare_patches: every BOSS table of both patches, plus the FX type's own settings when both blocks use the same type, the name and the chain order. Expression pedal positions are skipped. Capped at 200 lines.
+3. gt_set_stored_parameter: one setting in one or more saved slots (U003, "U001, U005-U009"). Two steps like save/restore, own confirm codes (a save code doesn't work here and the other way round), old values written to before-edit-*.json, values re-checked at step 2, each slot read back, a partial stop reported with which slots were done. Refuses assigns (BOSS: whole assign in one message), chain elements, names, fixed values and settings for the other model.
+4. stompbox and led blocks (BOSS PatchStompBox, PatchLed). LED "ON OFF STATE" bytes stay hidden (the GT writes them itself).
+5. gt_read_system / gt_set_system: 7 system sections plus input settings 1-10, from BOSS tables SystemCommon, SystemControl, SystemControl2, SystemMidi, SystemInOut, SystemEfct, SystemPitch, SystemInputSetting. RX CHANNEL, OMNI MODE and USB IN THRU are refused (the program needs them). BANK EXTENT MIN/MAX are refused (BOSS: must be sent as a pair). Every write is read back.
+6. gt_hardware_check now also asks for every system section.
+
+Extraction work: BOSS bit layouts with e-h nibbles (8-nibble values) needed new patterns; 8-nibble values above 0x7FFFFFFF and list values like "(1, 3)" are marked fixed (read-only). PatchStompBox2 and PatchStompBox3 were left out: their rows add up to 14 bytes against a stated size of 17, or include "(Reserved)" rows. All 49 earlier tables came out byte-identical; 60 tables, 1108 settings.
+
+Found during the audit and fixed:
+- Setting names like "TEMPO HOLD" didn't match "CONTROL/ASSIGN:TEMPO HOLD". The part after the colon now matches when only one setting has it.
+- gt_set_chain checked the order before the edit guard, so a wrong order hid the patch-change message. The guard now comes first.
+
+Pen-test: every input of the four new tools gets the same payload set as the older tools (script tags, quote breakouts, control characters, 3000-character text, wrong types, __proto__); no payload is echoed unsafely and nothing is written.
+
+---
+
+# v11 log (2026-12-21): security audit of all code, two full passes
+
+Asked for: audit all of it and run a complete security check before anything is published, then do it again.
+
+Method: a clean copy of the public repository; every source file re-read; a static check (ruff: unused code, bug patterns, security rules); then each suspected weakness attacked with a small script before and after its fix. Every fix has a test in tests/test_v11.py; 23 of its 27 tests fail on v10. Pass 2 repeated the review on the fixed code and added a random-input run.
+
+Nothing found lets anyone reach the program from outside: it opens no network port, runs no shell, and only reads its own data folder and Claude Desktop's settings file. The findings are about wrong or misleading behaviour when something unusual happens.
+
+Found in pass 1 and fixed:
+1. A read from the GT could wait forever. Any message from the GT, even one about a different address, restarted the wait. A GT that keeps sending other data (a moving pedal with a MIDI assign, for example) could hold a tool call until Claude Desktop gave up. Now only a piece of the answer extends the wait. Emptying the incoming queue is bounded too.
+2. Very large numbers as a value (1 followed by 400 zeros) crashed the value check and came back as "Something went wrong inside the program". Large values could also put a 300-digit number in the reply. Numbers above 1,000,000,000 are now refused with the setting's allowed range.
+3. The "something went wrong" reply ended with "Nothing was saved", including when the failure happened in the middle of a save, a restore or a change to saved patches. An unexpected failure there now gives the same "may hold a mix of old and new" reply as a lost connection, with the backup file's name.
+4. A full disk or an unreadable data folder was reported as an internal error, and the connection to the GT was dropped. It now says the data folder couldn't be written, and keeps the connection.
+5. If the lock file couldn't be opened, the error escaped the tool layer and reached Claude as a raw protocol error.
+6. Files were written through links. A link placed at a backup's temporary name, at the log file, or in place of the backups or logs folder made the program write outside its data folder. Temporary files are now created new and never through a link, the log is never opened through a link, and a linked folder is refused. (Only something already running as the same Mac user could place such a link.)
+7. Backup names and digits were matched loosely: a name with a line break on the end passed the pattern, and digits from other alphabets were accepted as numbers. One of them reached int() and its raw error text was shown. Patterns now accept plain 0-9 only and must match to the very end.
+8. Listing preset names switches the GT's editor mode on for a moment. That write was allowed while BOSS TONE STUDIO was open, although every other write is refused then. It is now refused too.
+9. gt_set_system was described to Claude Desktop as a non-destructive change. It is now marked destructive, and its description says to use it only when the user has clearly asked.
+10. If macOS opened a MIDI connection but not its input or output, the half-open connection was never closed.
+11. A MIDI callback could be freed by Python while macOS was still inside it, during a reconnect. The last 32 callbacks are now kept alive.
+12. Installer: a settings file that wasn't valid text, was nested very deeply, or was a folder crashed the installer with a Python traceback, and this was checked only AFTER the old GT1000-Connector folder had been moved and the program copied. The settings file is now checked first, and nothing is moved if it can't be used.
+13. Installer: a settings file holding NaN or Infinity was rewritten with those values (not valid JSON for other readers). It is now left alone with a message.
+14. Installer: if the settings file was a link to a file kept elsewhere, the link was replaced by a plain file. The linked file is now updated and the link kept. The temporary file is no longer written through a link.
+15. One test (test_runs_isolated_and_stdout_is_clean) expected the MIDI system to be missing. On a Mac with a GT plugged in it failed, although the program was right. The test now accepts a Mac with or without a GT.
+16. This log named the program's owner by first name in one line of the v10 entry, and quoted a chat message. Both removed. The build's private-info scan only looked for folder paths and addresses; it now says so when no list of names was given to it.
+17. LICENSE had a paragraph about the BOSS tables after the MIT text, so GitHub labelled the license "Other". The paragraph is now in the README.
+18. README said 146 tests; there were 167 in v10.
+
+Found in pass 2 and fixed:
+19. An unfinished backup could be continued at any later time, which would mix patches read on different days in one backup folder. Continuing is now limited to 2 hours after it started.
+20. Comparing two unrelated patches could return about 30,000 characters. Found by the random-input test. The reply is now cut at 12,000 characters with a note.
+
+Found in pass 3 and fixed:
+21. The build script packed every folder it found, including hidden tool folders left in the project (a code checker's cache), and stopped with a Python traceback on a file that wasn't text. It now skips hidden folders and names the file. Build script only; the program is not affected.
+
+Pass 4 repeated every attack, the full build and the random-input run on the final code and found nothing new.
+
+Checked and left as they are (see README, Known limits): gt_set_system has no second step; confirm codes are 8 hex characters held in memory and are a guard against accidents, not a password; names of patches and of the MIDI port come from the GT and are shown as plain text limited to printable characters.
+
+Random-input run (pass 2): 100 different seeds, each 2,500 tool calls with mostly valid arguments and one or two bad parts plus 1,500 protocol lines, 400,000 inputs in all. Checked on every one: the reply is plain printable text of limited size, no internal error, read-only tools send no write to the GT, no user slot is written without a confirm code, and no file appears outside the data folder.
+
+History check: all 10 commits searched for names, e-mail addresses, home-folder paths, network addresses, and key or token patterns. The only hit was the first name in commit d2abb4b (finding 16).
+
+Tests: 194, on Python 3.11, 3.12 and 3.13 (Linux build machine). v10 was also run on Python 3.15 on a Mac with the GT connected: 166 of 167 passed, and the one failure was finding 15.
+
+Not covered by this audit: Apple's CoreMIDI itself, the GT's own firmware, and Claude Desktop. Findings 1, 10 and 11 were fixed from reading the code and tested against stand-ins; they have not been reproduced on real hardware.

@@ -28,7 +28,7 @@ class CallLock(object):
     def __enter__(self):
         if fcntl is None:
             return self
-        fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+        fd = os.open(self.path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
         end = self._clock() + self.wait
         while True:
             try:

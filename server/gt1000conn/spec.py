@@ -182,10 +182,30 @@ BLOCKS = {
     "reverb":       (1, off(0x74, 0), "PatchReverb", "Reverb"),
     "pedal_fx":     (1, off(0x75, 0), "PatchPedalFx", "Pedal FX"),
     "mix_levels":   (2, off(0x0A, 0), "PatchEfct2", "Mixer A/B levels"),
+    "stompbox":     (1, off(0x01, 0), "PatchStompBox", "Stompbox links (which saved stompbox setting each effect uses)"),
+    "led":          (1, off(0x02, 0), "PatchLed", "Switch LED colours (NUM1 = DOWN and NUM2 = UP on the GT-1000CORE)"),
 }
 for _i in range(16):
     BLOCKS["assign%d" % (_i + 1)] = (1, off(0x03, 0) + _i * 0x40, "Assign", "Assign %d" % (_i + 1))
 FULL_SIZE_ONLY = {"fx4"}
+
+# System settings (not part of any patch). BOSS MIDI Implementation, System area.
+SYSTEM_SECTIONS = {
+    "common":   (A(0x00, 0x00, 0x00, 0x00), "SystemCommon", "Tuner, metronome, auto off, knob lock and other general settings"),
+    "control":  (A(0x00, 0x00, 0x10, 0x00), "SystemControl", "What the GT's own switches do when a patch doesn't say"),
+    "control2": (A(0x00, 0x00, 0x70, 0x00), "SystemControl2", "Switch functions in MANUAL mode"),
+    "midi":     (A(0x00, 0x00, 0x30, 0x00), "SystemMidi", "MIDI channels, clock, thru and CC numbers"),
+    "inout":    (A(0x00, 0x00, 0x40, 0x00), "SystemInOut", "Input level, output EQ and levels, USB levels"),
+    "efct":     (A(0x00, 0x00, 0x50, 0x00), "SystemEfct", "Looper, metronome level and ground lifts"),
+    "pitch":    (A(0x00, 0x00, 0x60, 0x00), "SystemPitch", "Tuner reference pitch and tuner output"),
+}
+for _i in range(10):
+    SYSTEM_SECTIONS["input%d" % (_i + 1)] = (A(0x00, 0x01, _i, 0x00), "SystemInputSetting",
+                                            "Input setting %d (name and input level)" % (_i + 1))
+# Settings this program will not change, because changing them can cut it off from the GT.
+SYSTEM_NO_WRITE = {("SystemMidi", "USB IN THRU"), ("SystemMidi", "RX CHANNEL"), ("SystemMidi", "OMNI MODE")}
+# BOSS "pair parameters": the GT only takes them together (full-size GT-1000 only)
+SYSTEM_PAIRS = {("SystemCommon", "BANK EXTENT MIN"), ("SystemCommon", "BANK EXTENT MAX")}
 
 # Names of all 500 patches (user then preset), 16 characters each. Used by
 # BOSS's editor; address documented in pygt1000 from captured traffic.
@@ -373,6 +393,10 @@ def find_param(table, name):
     for p in params:
         if norm(display_name(table, p)) == key or norm(p.name) == key:
             return p
+    # "TEMPO HOLD" for "CONTROL/ASSIGN:TEMPO HOLD": the part after the colon, if only one setting has it
+    tail = [p for p in params if ":" in p.name and norm(p.name.rsplit(":", 1)[1]) == key]
+    if len(tail) == 1:
+        return tail[0]
     return None
 
 
@@ -419,6 +443,7 @@ def show(p, raw):
     return str(raw)
 
 
+MAX_NUMBER = 10 ** 9      # far above any setting; also keeps error messages short
 _LABEL_NUM = re.compile(r"^(?:[A-Za-z ]+:)?\s*([+\-]?\d+(?:\.\d+)?)\s*(ms|hz|khz|db|%)?$", re.I)
 
 
@@ -442,6 +467,8 @@ def to_raw(p, value):
     if isinstance(value, float):
         if math.isnan(value) or math.isinf(value):
             raise ValueError("That isn't a number.")
+    if isinstance(value, (int, float)) and abs(value) > MAX_NUMBER:
+        raise ValueError("That number is too big for %s. %s" % (p.name, describe_range(p)))
     if p.names:
         return _named_to_raw(p, value)
     if isinstance(value, (int, float)):
@@ -458,13 +485,15 @@ def to_raw(p, value):
         for i, lab in enumerate(p.labels):
             if _vnorm(lab) == key:
                 return p.min + i
-    m = re.match(r"^([+\-]?\d+(?:\.\d+)?)\s*(ms|hz|khz|db|%)?$", text, re.I)
+    m = re.match(r"^([+\-]?[0-9]+(?:\.[0-9]+)?)\s*(ms|hz|khz|db|%)?\Z", text, re.I)
     if m:
         v = float(m.group(1))
         unit = (m.group(2) or "").lower()
         if unit == "khz":
             v *= 1000.0
             unit = "hz"
+        if abs(v) > MAX_NUMBER:
+            raise ValueError("That number is too big for %s. %s" % (p.name, describe_range(p)))
         return _number_to_raw(p, v, unit or None)
     raise ValueError("'%s' isn't a choice for %s. %s" % (_safe(text), p.name, describe_range(p)))
 
@@ -478,7 +507,7 @@ def _named_to_raw(p, value):
         n = value
     elif isinstance(value, str) and len(value) <= 64:
         t = value.strip()
-        m = re.match(r"^(\d{1,5})(\s*\(.*\))?$", t)
+        m = re.match(r"^([0-9]{1,5})(\s*\(.*\))?\Z", t)
         if m:
             n = int(m.group(1))
         else:
@@ -582,8 +611,8 @@ def parse_user_slot(value):
         n = value
     elif isinstance(value, str) and len(value) <= 16:
         t = value.strip().upper()
-        m = re.match(r"^U?0*(\d{1,3})$", t)
-        m2 = re.match(r"^U?0*(\d{1,2})-([1-5])$", t)
+        m = re.match(r"^U?0*([0-9]{1,3})\Z", t)
+        m2 = re.match(r"^U?0*([0-9]{1,2})-([1-5])\Z", t)
         if m:
             n = int(m.group(1))
         elif m2:

@@ -28,13 +28,13 @@ class TestMcp(Base):
         self.assertEqual(self.send({"jsonrpc": "2.0", "method": "notifications/initialized"}), [])
         self.assertTrue(self.srv.initialized)
         tl = self.send({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})[0]["result"]["tools"]
-        self.assertEqual([t["name"] for t in tl], ["gt_status", "gt_hardware_check", "gt_read_current_patch", "gt_list_patches", "gt_select_patch", "gt_set_parameter", "gt_set_effect", "gt_set_assign", "gt_set_chain", "gt_backup_user_patches", "gt_save_patch", "gt_restore_patch"])
+        self.assertEqual([t["name"] for t in tl], ["gt_status", "gt_hardware_check", "gt_read_current_patch", "gt_list_patches", "gt_select_patch", "gt_set_parameter", "gt_set_effect", "gt_set_assign", "gt_set_chain", "gt_backup_user_patches", "gt_save_patch", "gt_restore_patch", "gt_compare_patches", "gt_set_stored_parameter", "gt_read_system", "gt_set_system"])
         for t in tl:
             self.assertEqual(t["inputSchema"]["type"], "object")
             self.assertFalse(t["inputSchema"]["additionalProperties"])
             self.assertTrue(t["description"])
         ro = {t["name"]: t["annotations"]["readOnlyHint"] for t in tl}
-        self.assertEqual([n for n, v in ro.items() if not v], ["gt_select_patch", "gt_set_parameter", "gt_set_effect", "gt_set_assign", "gt_set_chain", "gt_save_patch", "gt_restore_patch"])
+        self.assertEqual([n for n, v in ro.items() if not v], ["gt_select_patch", "gt_set_parameter", "gt_set_effect", "gt_set_assign", "gt_set_chain", "gt_save_patch", "gt_restore_patch", "gt_set_stored_parameter", "gt_set_system"])
         self.assertEqual(self.send({"jsonrpc": "2.0", "id": 4, "method": "ping"})[0]["result"], {})
         self.assertEqual(self.send({"jsonrpc": "2.0", "id": "a", "method": "resources/list"})[0]["result"], {"resources": []})
         self.assertEqual(self.send({"jsonrpc": "2.0", "id": 5, "method": "nope"})[0]["error"]["code"], -32601)
@@ -137,8 +137,18 @@ class TestRealProcess(unittest.TestCase):
             self.assertEqual(len(lines), 2)
             self.assertEqual(json.loads(lines[0])["id"], 1)
             r = json.loads(lines[1])["result"]
-            self.assertTrue(r["isError"])
-            self.assertIn("CoreMIDI", r["content"][0]["text"])
+            text = r["content"][0]["text"]
+            if sys.platform == "darwin":
+                # On a Mac the real MIDI system loads. With a GT plugged in the status
+                # works; without one the reply is the plain "isn't showing up" message.
+                if r["isError"]:
+                    self.assertIn("GT", text)
+                    self.assertNotIn("Traceback", text)
+                else:
+                    self.assertIn("Connected to the", text)
+            else:
+                self.assertTrue(r["isError"])
+                self.assertIn("CoreMIDI", text)
             self.assertEqual(p.returncode, 0)
             import stat
             self.assertEqual(stat.S_IMODE(os.stat(os.path.join(tmp, "data")).st_mode), 0o700)

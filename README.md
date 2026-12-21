@@ -64,10 +64,15 @@ want to keep your backups).
 | `gt_backup_user_patches` | Copies all 250 user patches to this Mac | No |
 | `gt_save_patch` | Saves the selected patch into a user slot | Yes, after you confirm |
 | `gt_restore_patch` | Writes a patch from a backup into a user slot | Yes, after you confirm |
+| `gt_compare_patches` | Lists every setting that differs between two patches (user slots, or the selected patch) | No |
+| `gt_set_stored_parameter` | Changes one setting in one or more saved user patches (a range like U056-U250 or a list), without selecting them | Yes, after you confirm |
+| `gt_read_system` | Reads the GT's system settings (common, control, MIDI, input/output, effects, pitch, input settings 1-10) | No |
+| `gt_set_system` | Changes one system setting | Yes, right away, with no second step (system settings are stored by the GT itself) |
 
 Blocks: common, master, comp, dist1, dist2, preamp1, preamp2, ns1, ns2, eq1-eq4, delay1-delay4,
 master_delay, chorus, fx1-fx3 (fx4 on the full-size GT-1000), reverb, pedal_fx, mix_levels,
-assign1-assign16.
+assign1-assign16, stompbox (which stompbox preset each block uses), led (switch LED colours; on the
+GT-1000CORE NUM1 is the DOWN switch and NUM2 the UP switch).
 
 Assigns: a target can be given by name ("DELAY 1: EFFECT LEVEL") or by BOSS's target number.
 BOSS requires all of an assign's settings to be sent together, so every assign change sends the
@@ -92,6 +97,14 @@ saved by this program until `gt_hardware_check` on a real unit shows where they 
   reports what will be replaced. Step 2 writes the patch, then reads every block back and
   compares. Step 2 is refused if either patch changed after step 1.
 - Restoring from a backup works the same two-step way as saving.
+- Changing a saved patch (`gt_set_stored_parameter`) works the same two-step way. Step 1 copies
+  the old value of that setting in every listed slot to this Mac (`before-edit-....json`) and
+  reports how many slots have which value. Step 2 writes only that setting in each slot and reads
+  it back. If any slot changed after step 1, nothing is written.
+- If the patch is changed on the GT itself (by foot) after Claude last read or selected it, the
+  next edit or save is refused and nothing is changed. Claude reads the patch again first.
+- MIDI receive channel, OMNI and USB IN THRU can only be changed on the GT itself, because the
+  program needs them to talk to the GT.
 - Moving an expression pedal between step 1 and step 2 does not block a save. Any other change does.
 - The chain is reordered as a whole. You give the full list of elements in the new order, and
   the GT itself rejects orders it doesn't allow.
@@ -131,25 +144,35 @@ saved by this program until `gt_hardware_check` on a real unit shows where they 
 
 See `AUDIT.md`. In short:
 
-- Every build runs the full test suite (146 tests) on Python 3.11, 3.12 and 3.13. The tests run
+- Every build runs the full test suite (194 tests) on Python 3.11, 3.12 and 3.13. The tests run
   against a simulated GT that follows BOSS's MIDI document, and the macOS MIDI calls run against
   a stand-in library that behaves like Apple's.
+- v11 is the result of a security audit of all the code: every way data gets in (Claude's
+  requests, files in the data folder, Claude Desktop's settings file, data coming from the GT)
+  was attacked, and each problem found was fixed and given a test. The list is in `AUDIT.md`.
 - Since v6 it has also been used on a real GT-1000CORE from an Apple-silicon Mac: status, the
   hardware check, reading patches and patch names, backups of all 250 user patches, changing
   settings, selecting patches, saving to user slots, and a power cycle afterwards. Each problem
   found there was fixed and the simulated GT was changed to behave the same way, so the tests
   catch it from then on.
+- Also used on the real GT-1000CORE: restoring from a backup (239 patches), comparing patches,
+  and step 1 of changing a saved patch (reading and backing up the old values).
 - Not yet tried on real hardware: the full-size GT-1000 and GT-1000L, changing the effect chain,
-  assigns, and restoring from a backup.
+  assigns, step 2 of changing a saved patch (the write), and reading or changing system settings.
 
 Run `gt_hardware_check` first on your own unit; it changes nothing.
 
 ## Known limits
 
-- An edit acts on whatever patch is playing. If you change patches on the GT by foot while Claude
-  is editing, the edit lands on the new patch (unsaved). Saves are protected: a save is refused if
-  the patch changed after it was prepared.
-- Stompbox, LED colour and system settings can't be changed yet.
+- `gt_set_system` changes a system setting in one step, with no confirm code and no backup file.
+  Its reply shows the old value, which is the only record of it.
+- An unfinished backup can be continued for 2 hours. After that, start a new one.
+- The confirm codes stop accidents (a save nobody asked for, a slot that changed in between).
+  They are not a password: anything that can make Claude call these tools can also ask for a code.
+- The patch-change check only covers changes made after Claude's last read. A patch change by
+  foot in the same instant as an edit can't be detected.
+- Stompbox presets 2 and 3 (BOSS tables PatchStompBox2/3) are not included: BOSS's document gives
+  sizes that don't add up for them.
 - Master delay TIME: BOSS's document lists values up to 4018, but a real unit stores the note
   values at 2001-2018. Only 1-2000ms and the note values are offered.
 - Four master delay settings (FILTER, TIMEx2, DELAY PHASE, FBK PHASE) have no address in BOSS's
@@ -174,3 +197,6 @@ the newest preamp types) may be refused by the GT. The program reports that when
 ## License
 
 MIT. See `LICENSE`.
+
+The tables in `specs/` are data taken from BOSS's published GT-1000 / GT-1000CORE MIDI
+Implementation document. See `LICENSES/` for third-party notices.

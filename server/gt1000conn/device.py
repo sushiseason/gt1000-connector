@@ -166,12 +166,16 @@ class Device(object):
             if not p or p[0] != "dt1" or p[1] != self.dev:
                 continue
             start, data = p[2], p[3]
+            before = missing
             for i, b in enumerate(data):
                 k = start + i - addr
                 if 0 <= k < size and buf[k] is None:
                     buf[k] = b
                     missing -= 1
-            deadline = self._clock() + CHUNK_TIMEOUT
+            # Only a piece of the answer buys more time. Other data from the GT must not,
+            # or a steady stream of it would keep this waiting forever.
+            if missing < before:
+                deadline = self._clock() + CHUNK_TIMEOUT
         return bytes(buf)
 
     def write(self, addr, data, verify=True, together=()):

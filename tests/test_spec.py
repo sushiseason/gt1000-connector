@@ -6,11 +6,13 @@ from gt1000conn import spec
 class TestSpec(unittest.TestCase):
     def test_tables_sane(self):
         t = spec.tables()
-        self.assertEqual(len(t), 50)
+        self.assertEqual(len(t), 60)
         for name, tb in t.items():
             seen = set()
             for p in tb["params"]:
-                self.assertIn(p.bytes, (1, 2, 4), (name, p.name))
+                self.assertIn(p.bytes, (1, 2, 4, 8), (name, p.name))
+            if p.bytes == 8:
+                self.assertTrue(p.fixed, (name, p.name))     # only the GT writes 8-nibble values
                 self.assertLessEqual(p.min, p.max)
                 if p.labels is not None:
                     self.assertEqual(len(p.labels), p.max - p.min + 1, (name, p.name))
@@ -169,7 +171,10 @@ class TestSpec(unittest.TestCase):
                 'PatchFxPan': 5, 'PatchFxPhaser': 0x12, 'PatchFxPitchShift': 0x13, 'PatchFxRingMod': 6, 'PatchFxRotary': 0x0A,
                 'PatchFxSitarSim': 7, 'PatchFxSlicer': 7, 'PatchFxSlowGear': 3, 'PatchFxSlowGearBass': 3, 'PatchFxSoundHold': 3,
                 'PatchFxSBend': 4, 'PatchFxTWah': 8, 'PatchFxTWahBass': 8, 'PatchFxTremolo': 7, 'PatchFxVibrato': 7,
-                'PatchFxChorusBass': 6, 'PatchFxFlangerBass': 0x10, 'PatchFxDist': 8, 'PatchFxMasteringFx': 4, 'Assign': 0x2C, 'PatchEfct2': 7, 'PatchMstDelay2': 4}
+                'PatchFxChorusBass': 6, 'PatchFxFlangerBass': 0x10, 'PatchFxDist': 8, 'PatchFxMasteringFx': 4, 'Assign': 0x2C, 'PatchEfct2': 7, 'PatchMstDelay2': 4,
+                'PatchStompBox': 0x68, 'PatchLed': 0x20, 'SystemCommon': 0x31, 'SystemControl': 0x39,
+                'SystemControl2': 0x1D, 'SystemMidi': 0x1B, 'SystemInOut': 0x45, 'SystemEfct': 0x0B,
+                'SystemPitch': 0x07, 'SystemInputSetting': 0x11}
         t = spec.tables()
         self.assertEqual(set(boss), set(t))
         for name, size in boss.items():

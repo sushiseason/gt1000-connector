@@ -11,8 +11,9 @@ import re
 import time
 
 LOG_LIMIT = 1024 * 1024
-BACKUP_ID = re.compile(r"^[0-9]{8}-[0-9]{6}(-[0-9]{1,3})?$")
-SAVE_FILE = re.compile(r"^before-(save|restore)-U[0-9]{3}-[0-9]{8}-[0-9]{6}(-[0-9]{1,3})?\.json$")
+NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)     # never write through a link
+BACKUP_ID = re.compile(r"^[0-9]{8}-[0-9]{6}(-[0-9]{1,3})?\Z")
+SAVE_FILE = re.compile(r"^before-(save|restore)-U[0-9]{3}-[0-9]{8}-[0-9]{6}(-[0-9]{1,3})?\.json\Z")
 
 
 class Storage(object):
@@ -32,8 +33,17 @@ class Storage(object):
         path = os.path.abspath(path)
         if not path.startswith(self.root + os.sep):
             raise ValueError("refusing to write outside the data folder")
+        # A folder inside the data folder that is really a link to somewhere else doesn't count.
+        real_root = os.path.realpath(self.root)
+        real_dir = os.path.realpath(os.path.dirname(path))
+        if real_dir != real_root and not real_dir.startswith(real_root + os.sep):
+            raise ValueError("refusing to write outside the data folder")
         tmp = path + ".tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.unlink(tmp)           # left over from a crash (or a link someone put there)
+        except FileNotFoundError:
+            pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW, 0o600)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(obj, f, indent=1, sort_keys=True)
@@ -91,14 +101,28 @@ class Storage(object):
             raise ValueError("bad backup file name")
         return os.path.join(self.backups, name)
 
+    def stored_edit_path(self):
+        """File that keeps the old values before gt_set_stored_parameter changes saved patches."""
+        base = time.strftime("%Y%m%d-%H%M%S")
+        name = "before-edit-%s.json" % base
+        n = 1
+        while os.path.exists(os.path.join(self.backups, name)):
+            n += 1
+            if n > 999:
+                raise RuntimeError("too many edits this second")
+            name = "before-edit-%s-%d.json" % (base, n)
+        return os.path.join(self.backups, name)
+
     # ----------------------------------------------------------------- log
     def log(self, *parts):
         line = time.strftime("%Y-%m-%d %H:%M:%S ") + " ".join(_clean(p) for p in parts) + "\n"
         path = os.path.join(self.logs, "gt1000-mcp.log")
         try:
+            if os.path.islink(self.logs):
+                return
             if os.path.exists(path) and os.path.getsize(path) > LOG_LIMIT:
                 os.replace(path, path + ".1")
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | NOFOLLOW, 0o600)
             with os.fdopen(fd, "a", encoding="utf-8") as f:
                 f.write(line)
         except OSError:

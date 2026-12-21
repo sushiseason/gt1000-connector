@@ -1,0 +1,20 @@
+=== SystemInputSetting
+| 00 00 | 0aaa aaaa | NAME (32 - 126) |
+| 00 01 | 0aaa aaaa | NAME (32 - 126) |
+| 00 02 | 0aaa aaaa | NAME (32 - 126) |
+| 00 03 | 0aaa aaaa | NAME (32 - 126) |
+| 00 04 | 0aaa aaaa | NAME (32 - 126) |
+| 00 05 | 0aaa aaaa | NAME (32 - 126) |
+| 00 06 | 0aaa aaaa | NAME (32 - 126) |
+| 00 07 | 0aaa aaaa | NAME (32 - 126) |
+| 00 08 | 0aaa aaaa | NAME (32 - 126) |
+| 00 09 | 0aaa aaaa | NAME (32 - 126) |
+| 00 0A | 0aaa aaaa | NAME (32 - 126) |
+| 00 0B | 0aaa aaaa | NAME (32 - 126) |
+| 00 0C | 0aaa aaaa | NAME (32 - 126) |
+| 00 0D | 0aaa aaaa | NAME (32 - 126) |
+| 00 0E | 0aaa aaaa | NAME (32 - 126) |
+| 00 0F | 0aaa aaaa | NAME (32 - 126) |
+| 00 10 | 00aa aaaa | INPUT LEVEL (12 - 52) |
+| | | [dB] |
+| 00 00 00 11 |Total Size |

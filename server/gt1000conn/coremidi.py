@@ -11,6 +11,7 @@ Packet list layout (Apple's MIDIServices.h):
 On Apple silicon (ARM) each next packet starts on a 4-byte boundary; on
 Intel there is no padding.
 """
+import collections
 import ctypes
 import platform
 import queue
@@ -189,6 +190,10 @@ class MidiPort(object):
     received: queue of whole SysEx messages (bytes).
     """
 
+    # macOS may still be inside a callback while a port is being closed. Keep the last few
+    # callbacks alive so it never calls memory Python has already freed.
+    _recent_callbacks = collections.deque(maxlen=32)
+
     def __init__(self, api=None, arm=None):
         self.api = api or CoreMIDI()
         self.arm = is_arm() if arm is None else arm
@@ -203,6 +208,7 @@ class MidiPort(object):
         self.dropped = 0
         # Keep a reference so Python never frees the callback CoreMIDI holds
         self._cb = self.api.ReadProc(self._on_packets)
+        self._recent_callbacks.append(self._cb)
         cm = self.api.cm
         name = self.api.cfstr("GT-1000 MCP")
         try:
@@ -212,6 +218,9 @@ class MidiPort(object):
                 raise MidiError("macOS wouldn't open a MIDI input.")
             if cm.MIDIOutputPortCreate(self._client.value, name, ctypes.byref(self._out)) != 0:
                 raise MidiError("macOS wouldn't open a MIDI output.")
+        except MidiError:
+            self.close()             # don't leave a half-open connection behind
+            raise
         finally:
             self.api.cf.CFRelease(name)
 
@@ -265,12 +274,13 @@ class MidiPort(object):
 
     def drain(self):
         n = 0
-        while True:
+        while n < 2 * self.received.maxsize:      # a flood can't keep this busy forever
             try:
                 self.received.get_nowait()
                 n += 1
             except queue.Empty:
-                return n
+                break
+        return n
 
     def close(self):
         self.stop_listening()

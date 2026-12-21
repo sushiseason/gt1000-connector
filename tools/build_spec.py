@@ -21,7 +21,7 @@ ROOT = os.path.dirname(HERE)
 SPEC_DIR = os.path.join(ROOT, "specs")
 OUT = os.path.join(ROOT, "server", "gt1000conn", "spec.json")
 
-ROW = re.compile(r"^\|(#?)\s*([0-9A-F]{2}) ([0-9A-F]{2})\s*\|\s*([01a-d ]{9})\s*\|(.*)\|\s*$")
+ROW = re.compile(r"^\|(#?)\s*([0-9A-F]{2}) ([0-9A-F]{2})\s*\|\s*([01a-h ]{9})\s*\|(.*)\|\s*$")
 CONT = re.compile(r"^\|\s*\|\s*\|(.*)\|\s*$")
 NAME_RANGE = re.compile(r"^(.*?)\s*\((-?\d+)\s*-\s*(-?\d+)\)\s*$")
 NAME_FIXED = re.compile(r"^(.*?)\s*\((-?\d+)\)\s*$")
@@ -68,7 +68,7 @@ def parse_table(path):
                     continue
                 start, nbytes = pending["offset"], pending["count"]
                 for b in pending["bits"]:
-                    if not re.match(r"^0000 [a-d]{4}$", b):
+                    if not re.match(r"^0000 [a-h]{4}$", b):
                         raise ValueError("%s:%d unexpected nibble layout %r" % (path, n, b))
                 pending = None
             else:
@@ -77,7 +77,14 @@ def parse_table(path):
                     raise ValueError("%s:%d unnamed single byte" % (path, n))
             mr = NAME_RANGE.match(label)
             mf = NAME_FIXED.match(label)
-            if mr:
+            mset = re.match(r"^(.*?)\s*\((-?\d+(?:,\s*-?\d+)+)\)\s*$", label)
+            listed = False
+            if mset:
+                # a list of allowed raw values, not a range (e.g. Tuner Type (1, 3)): shown, never written
+                vals = [int(v) for v in mset.group(2).split(",")]
+                pname, lo, hi = mset.group(1).strip(), min(vals), max(vals)
+                listed = True
+            elif mr:
                 pname, lo, hi = mr.group(1).strip(), int(mr.group(2)), int(mr.group(3))
             elif mf:
                 pname, lo, hi = mf.group(1).strip(), int(mf.group(2)), int(mf.group(2))
@@ -89,6 +96,10 @@ def parse_table(path):
                 raise ValueError("%s:%d single byte value over 127" % (path, n))
             if nbytes == 4 and hi > 0xFFFF:
                 raise ValueError("%s:%d 4-nibble value over 65535" % (path, n))
+            if nbytes not in (1, 2, 4, 8):
+                raise ValueError("%s:%d unexpected value size %d" % (path, n, nbytes))
+            if nbytes == 8 and hi > 0x7FFFFFFF:
+                raise ValueError("%s:%d 8-nibble value too large" % (path, n))
             only = None
             if "(**)" in pname:
                 only = "core"            # BOSS: (**) = GT-1000CORE only
@@ -96,11 +107,16 @@ def parse_table(path):
                 only = "full"            # BOSS: (*) = GT-1000 only
             pname = pname.replace("(**)", "").replace("(*)", "").strip()
             extra = None
+            ms = re.match(r"^STOMPBOX \((\w+)\),?$", pname)
+            if ms:
+                pname = "STOMPBOX " + ms.group(1)     # one per effect; the name in brackets tells them apart
             mx = re.match(r"^(.*?)\s*\((.*)\)$", pname)
             if mx and not pname.upper().startswith("N/A"):
                 pname, extra = mx.group(1).strip(), mx.group(2).strip().replace("GT-10000", "GT-1000")
             last = {"name": pname, "offset": start, "bytes": nbytes, "min": lo, "max": hi,
-                    "desc": [], "fixed": pname.upper().startswith("N/A"), "only": only, "extra": extra}
+                    "desc": [], "fixed": pname.upper().startswith("N/A") or nbytes == 8 or listed,
+                    "only": only, "extra": extra}
+            # an 8-nibble value (the LED "ON OFF STATE") is kept by the GT itself: shown, never written
             params.append(last)
             continue
         m = CONT.match(line)
@@ -280,6 +296,18 @@ def apply_overrides(table, entry):
         entry["labels"] = list(CHAIN_ELEMENTS)
         entry["group"] = True   # BOSS: must be sent as one group, never one at a time
         entry.pop("note", None)
+    if table == "PatchStompBox" and re.match(r"^---, [A-Z]+-1 - 10$", entry.get("note") or ""):
+        prefix = entry["note"].split(", ")[1].split("-1")[0]
+        if entry["min"] != 0 or entry["max"] != 10:
+            raise SystemExit("stompbox range changed")
+        entry["labels"] = ["---"] + ["%s-%d" % (prefix, i) for i in range(1, 11)]
+        entry.pop("note", None)
+    if table == "SystemInputSetting" and name == "NAME":
+        # 16 one-letter rows, like the patch name: read-only here
+        entry["name"] = "NAME%d" % (entry["offset"] + 1)
+        entry["fixed"] = True
+    if table == "SystemCommon" and name == "Patch Number":
+        entry["fixed"] = True           # changed with gt_select_patch, never written as a setting
     if table == "PatchEq" and name == "LEVEL" and entry["offset"] == 0x0D:
         # PatchEq has two LEVELs: 00 04 (parametric) and 00 0D (graphic)
         entry["name"] = "GRAPHIC LEVEL"
@@ -358,6 +386,8 @@ def main():
                 entry["labels"] = labels
             elif p["desc"]:
                 entry["note"] = re.sub(r"\s+", " ", re.sub(r"\*\d+", "", " ".join(p["desc"]))).strip()
+                if len(entry["note"]) > 300:
+                    entry["note"] = entry["note"][:297].rstrip() + "..."
             apply_overrides(name, entry)
             for text in [entry["name"], entry.get("note") or "", entry.get("extra") or ""] + list(entry.get("labels") or []) + [n for n in (entry.get("names") or []) if n]:
                 if not text.isascii() or any(ord(c) < 32 for c in text) or len(text) > 400:

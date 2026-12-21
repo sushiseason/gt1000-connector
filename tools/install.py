@@ -80,18 +80,29 @@ def load_config(path):
         return {}
     if os.path.getsize(path) > MAX_CONFIG_BYTES:
         raise InstallError("Claude Desktop's settings file is unexpectedly large. Nothing was changed.")
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
+    if not os.path.isfile(path):
+        raise InstallError("Claude Desktop's settings file isn't a normal file, so it was left alone.")
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except ValueError:
+        raise InstallError("Claude Desktop's settings file isn't readable text, so it was left alone. "
+                           "Nothing was changed in it.")
     if not text.strip():
         return {}
     try:
         cfg = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise InstallError("Claude Desktop's settings file isn't valid JSON, so it was left alone. "
                            "Open Claude Desktop > Settings > Developer > Edit Config, fix or empty "
                            "the file, then run Install again.")
     if not isinstance(cfg, dict):
         raise InstallError("Claude Desktop's settings file has an unexpected shape. Nothing was changed.")
+    try:
+        json.dumps(cfg, allow_nan=False)
+    except (ValueError, RecursionError):
+        raise InstallError("Claude Desktop's settings file holds a number that can't be written back "
+                           "correctly, so it was left alone. Nothing was changed.")
     servers = cfg.get("mcpServers", {})
     if not isinstance(servers, dict):
         raise InstallError("The mcpServers part of Claude Desktop's settings has an unexpected shape. "
@@ -100,14 +111,23 @@ def load_config(path):
 
 
 def write_config(path, cfg):
+    text = json.dumps(cfg, indent=2, allow_nan=False)      # load_config already refused NaN/Infinity
     if os.path.exists(path):
-        shutil.copy2(path, path + ".before-gt1000")
+        before = path + ".before-gt1000"
+        if os.path.islink(before):
+            os.unlink(before)
+        shutil.copy2(path, before)
+    # If the settings file is a link to a file kept somewhere else, update that file and keep the link.
+    path = os.path.realpath(path)
     tmp = path + ".gt1000-tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.unlink(tmp)
+    except FileNotFoundError:
+        pass
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(cfg, f, indent=2)
-            f.write("\n")
+            f.write(text + "\n")
             f.flush()
             os.fsync(f.fileno())
     except BaseException:
@@ -149,7 +169,7 @@ def self_test(python, run_py):
         status = replies[3]["result"]
     except (ValueError, KeyError, TypeError):
         raise InstallError("The program started but didn't answer correctly.")
-    if len(tools) != 12:
+    if len(tools) != 16:
         raise InstallError("The program answered with the wrong number of tools.")
     text = status["content"][0]["text"]
     text = "".join(ch if (32 <= ord(ch) < 127 or ch == "\n") else "?" for ch in text)[:600]
@@ -170,6 +190,8 @@ def main(home=None, src_root=None, python=None, out=say):
     if not os.path.isdir(claude_dir):
         raise InstallError("Claude Desktop doesn't look installed on this Mac (its settings folder "
                            "is missing). Install and open Claude Desktop once, then run Install again.")
+    config_path = os.path.join(claude_dir, "claude_desktop_config.json")
+    load_config(config_path)         # settings that can't be read stop the install before anything is moved
     dest = os.path.join(home, DEST_NAME)
     if os.path.lexists(os.path.join(home, OLD_DEST_NAME)) and not os.path.lexists(dest):
         # Check the new program starts before moving the old install, so a broken download
@@ -184,7 +206,7 @@ def main(home=None, src_root=None, python=None, out=say):
     out("Step 2 of 3: checking the program starts...")
     found, text = self_test(python, run_py)
     out("Step 3 of 3: adding it to Claude Desktop...")
-    changed = register(os.path.join(claude_dir, "claude_desktop_config.json"), python, run_py)
+    changed = register(config_path, python, run_py)
     out("")
     out("Installed." if changed else "Already installed. Settings were already correct.")
     out("")
@@ -203,4 +225,9 @@ if __name__ == "__main__":
     except InstallError as e:
         say("")
         say("Install stopped: " + str(e))
+        sys.exit(1)
+    except OSError as e:
+        say("")
+        say("Install stopped: this Mac wouldn't let the installer read or write a file (%s: %s)." % (
+            e.strerror or "error", os.path.basename(str(e.filename or "?"))))
         sys.exit(1)

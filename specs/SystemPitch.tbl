@@ -1,0 +1,14 @@
+=== SystemPitch
+|# 00 00 | 0000 aaaa |  |
+| 00 01 | 0000 bbbb |  |
+| 00 02 | 0000 cccc |  |
+| 00 03 | 0000 dddd | REFERENCE PITCH (435 - 445) |
+| | | 435 - 445 [Hz] |
+| 00 04 | 0000 0aaa | TT TUNER TYPE (0 - 5) |
+| | | 6-REGULAR, 6-DROP D, 7-REGULAR, 7-DROP A, |
+| | | 4-B REGULAR, 5-B REGULAR |
+| 00 05 | 000a aaaa | TT TUNER OFFSET (11 - 16) |
+| | | -5, -4, -3, -2, -1, ---- |
+| 00 06 | 0000 00aa | TUNER OUTPUT (0 - 2) |
+| | | MUTE, BYPASS, THRU |
+| 00 00 00 07 |Total Size |

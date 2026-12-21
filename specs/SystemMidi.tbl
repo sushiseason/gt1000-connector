@@ -1,0 +1,55 @@
+=== SystemMidi
+| 00 00 | 0000 aaaa | RX CHANNEL (0 - 15) |
+| | | Ch.1 - Ch.16 |
+| 00 01 | 0000 000a | OMNI MODE (0 - 1) |
+| | | OFF, ON |
+| 00 02 | 000a aaaa | TX CHANNEL (0 - 16) |
+| | | Ch.1 - Ch.16, RX |
+| 00 03 | 0000 00aa | SYNC CLOCK (0 - 3) |
+| | | AUTO, INTERNAL, MIDI(AUTO), USB(AUTO) |
+| 00 04 | 0000 00aa | MIDI IN THRU (0 - 3) |
+| | | OFF, MIDI OUT, USB OUT, USB/MIDI |
+| 00 05 | 0000 00aa | USB IN THRU (0 - 3) |
+| | | OFF, MIDI OUT, USB OUT, USB/MIDI |
+| 00 06 | 0000 000a | CLOCK OUT (0 - 1) |
+| | | OFF, ON |
+| 00 07 | 0000 0000 | N/A(fixed value) (0) |
+| 00 08 | 0000 000a | MAP SELECT (0 - 1) |
+| | | FIX, PROG |
+| 00 09 | 00aa aaaa | NUM1 CC# (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 0A | 00aa aaaa | NUM2 CC# (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 0B | 00aa aaaa | NUM3 CC#(*) (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 0C | 00aa aaaa | NUM4 CC#(*) (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 0D | 00aa aaaa | NUM5 CC#(*) (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 0E | 00aa aaaa | BANKDOWN CC#(*) (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 0F | 00aa aaaa | BANKUP CC#(*) (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 10 | 00aa aaaa | CTL1 CC# (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 11 | 00aa aaaa | CTL2 CC# (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 12 | 00aa aaaa | CTL3 CC# (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 13 | 00aa aaaa | CTL4 CC# (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 14 | 00aa aaaa | CTL5 CC# (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 15 | 00aa aaaa | CTL6 CC#(*) (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 16 | 00aa aaaa | CTL7 CC#(*) (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 17 | 00aa aaaa | EXP1 SW CC#(*) (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 18 | 00aa aaaa | EXP1 CC# (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 19 | 00aa aaaa | EXP2 CC# (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 1A | 00aa aaaa | EXP3 CC#(*) (0 - 63) |
+| | | OFF, CC# 1 - CC#31, CC#64 - CC#95 |
+| 00 00 00 1B |Total Size |

@@ -10,7 +10,7 @@ import threading
 from . import tools as tools_mod
 
 SERVER_NAME = "gt1000-mcp"
-SERVER_VERSION = "9.0.0"
+SERVER_VERSION = "11.0.0"
 PROTOCOL_VERSIONS = ["2025-06-18", "2025-11-25", "2025-03-26", "2024-11-05"]
 MAX_LINE = 1024 * 1024          # 1 MB per message
 MAX_DEPTH = 20
